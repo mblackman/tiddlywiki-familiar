@@ -1,0 +1,103 @@
+<div class="fam-health">
+<div class="fam-health-head">
+<div>
+<h2 class="fam-health-title">Wiki Health</h2>
+<p class="fam-section-desc">100% local, offline graph gardening - zero AI calls. Scans for orphan notes, fragmented tags, and orphaned chat turns.</p>
+</div>
+<$button class="fam-btn fam-btn-primary" tooltip="Scan wiki for orphans, fragmented tags, and orphaned chat turns">
+<$action-sendmessage $message="tm-familiar-run-health"/>
+Rescan wiki
+</$button>
+</div>
+
+<$reveal state="$:/temp/familiar/health/status" type="match" text="scanning" tag="div">
+<div class="fam-related-loading"><span class="fam-spinner"></span> Scanning wiki graph...</div>
+</$reveal>
+
+<$reveal state="$:/temp/familiar/health/status" type="match" text="error" tag="div">
+<div class="fam-callout fam-callout-danger">
+<$text text={{$:/temp/familiar/health/status!!error}}/>
+</div>
+</$reveal>
+
+<$reveal state="$:/temp/familiar/health/status" type="match" text="ready" tag="div">
+<div class="fam-health-body">
+<div class="fam-health-stats">
+<div class="fam-health-stat">
+<span class="fam-health-stat-num"><$text text={{$:/temp/familiar/health/status!!orphans}}/></span>
+<span class="fam-health-stat-label">Orphan notes</span>
+</div>
+<div class="fam-health-stat">
+<span class="fam-health-stat-num"><$text text={{$:/temp/familiar/health/status!!tags}}/></span>
+<span class="fam-health-stat-label">Fragmented tag groups</span>
+</div>
+<div class="fam-health-stat">
+<span class="fam-health-stat-num"><$text text={{$:/temp/familiar/health/status!!turns}}/></span>
+<span class="fam-health-stat-label">Orphaned chat turns</span>
+</div>
+</div>
+
+<section class="fam-health-section">
+<h3>Orphan notes</h3>
+<p class="fam-help">Notes with no outgoing links and no incoming backlinks. Click a suggested neighbor to append a link or open the note directly.</p>
+<$list filter="[prefix[$:/temp/familiar/health/orphan/]sort[title]]" variable="orphanItem" emptyMessage="""<p class="fam-health-clean">No orphan notes found.</p>""">
+<$let orphanNote={{{ [<orphanItem>get[note]] }}}>
+<div class="fam-health-row">
+<div class="fam-health-row-main">
+<$link to=<<orphanNote>>><$text text=<<orphanNote>>/></$link>
+</div>
+<div class="fam-health-row-actions">
+<$list filter="[<orphanItem>get[suggestions]enlist-input[]]" variable="neighbor" emptyMessage="""<span class="fam-help">No close matches</span>""">
+<$button class="fam-tag-suggestion" tooltip="Link this orphan to this related note">
+<$action-sendmessage $message="tm-familiar-health-link-orphan" orphan=<<orphanNote>> neighbor=<<neighbor>>/>
++ Link <$text text=<<neighbor>>/>
+</$button>
+</$list>
+</div>
+</div>
+</$let>
+</$list>
+</section>
+
+<section class="fam-health-section">
+<h3>Fragmented &amp; plural tags</h3>
+<p class="fam-help">Tags that differ only by capitalization, punctuation, or trailing plural "s". Choose which tag to keep to merge the others into it.</p>
+<$list filter="[prefix[$:/temp/familiar/health/tag/]sort[title]]" variable="tagGroup" emptyMessage="""<p class="fam-health-clean">No fragmented tags detected.</p>""">
+<$let rawVariants={{{ [<tagGroup>get[variants]] }}}>
+<div class="fam-health-row">
+<div class="fam-health-row-main">
+<span class="fam-health-tag-summary"><$text text={{{ [<tagGroup>get[summary]] }}}/></span>
+</div>
+<div class="fam-health-row-actions">
+<$list filter="[<tagGroup>get[variants]enlist-input[]]" variable="variant">
+<$button class="fam-preset" tooltip="Rewrite all other variants in this group to this tag">
+<$action-sendmessage $message="tm-familiar-health-merge-tag" keep=<<variant>> variants=<<rawVariants>>/>
+Keep "<$text text=<<variant>>/>"
+</$button>
+</$list>
+</div>
+</div>
+</$let>
+</$list>
+</section>
+
+<section class="fam-health-section">
+<h3>Orphaned AI chat turns</h3>
+<p class="fam-help">Saved conversation turns under <code>$:/familiar/chat/</code> whose parent <code>ai-chat</code> note was deleted.</p>
+<$list filter="[{$:/temp/familiar/health/turns!!count}!match[0]!is[blank]]" variable="ignore-has-turns" emptyMessage="""<p class="fam-health-clean">No orphaned chat turns found.</p>""">
+<div class="fam-health-row">
+<div class="fam-health-row-main">
+Found <strong><$text text={{$:/temp/familiar/health/turns!!count}}/></strong> orphaned turn tiddler(s).
+</div>
+<div class="fam-health-row-actions">
+<$button class="fam-btn fam-btn-danger" tooltip="Delete orphaned chat turn tiddlers">
+<$action-sendmessage $message="tm-familiar-health-cleanup-turns"/>
+Clean up orphan turns
+</$button>
+</div>
+</div>
+</$list>
+</section>
+</div>
+</$reveal>
+</div>

@@ -12,7 +12,7 @@
 <p class="fam-settings-intro">Configure how Familiar connects to your AI provider, saves chat notes, and searches your wiki. Changes take effect on the next request.</p>
 <$list filter="[{$:/temp/familiar/legacy-key-present}match[yes]]" variable="ignore-legacy">
 <div class="fam-callout fam-callout-warning">
-''Legacy key tiddler detected:'' An old API key is still stored inside your wiki (`{{$:/temp/familiar/legacy-key-present!!tiddlers}}`). Familiar now keeps API keys only in browser-local storage so secrets never leak into saved HTML, git commits, or sync backends.
+''Legacy key tiddler detected:'' An old API key is still stored inside your wiki (<code><$text text={{$:/temp/familiar/legacy-key-present!!tiddlers}}/></code>). Familiar now keeps API keys only in browser-local storage so secrets never leak into saved HTML, git commits, or sync backends.
 <div class="fam-callout-actions">
 <$button class="fam-btn fam-btn-danger">
 <$action-sendmessage $message="tm-familiar-delete-legacy-keys"/>
@@ -334,6 +334,15 @@ Disable override
 </$let>
 </div>
 </details>
+<div class="fam-setting-footer">
+<div class="fam-inline-actions">
+<$button class="fam-btn" tooltip="Open the local Wiki Health audit (orphans, fragmented tags, and orphan chat turns)">
+<$action-sendmessage $message="tm-familiar-open-health"/>
+Open Wiki Health
+</$button>
+<span class="fam-help">Keyboard shortcut: <code>alt-shift-F</code> opens Familiar Search (customizable under Control Panel &rarr; Keyboard Shortcuts).</span>
+</div>
+</div>
 </section>
 </$let>
 </$let>

@@ -155,7 +155,7 @@ export class NoteCommandRunner {
       this.dbg(`tasks ok for ${JSON.stringify(title)}`);
     } catch (err) {
       const msg = formatAskError(err);
-      this.setState(stateTitle, `//${msg}//`);
+      this.setState(stateTitle, "", { error: msg });
       this.dbg(`tasks FAILED for ${JSON.stringify(title)}: ${msg}`);
     } finally {
       this.setLoading("tasks", title, false);

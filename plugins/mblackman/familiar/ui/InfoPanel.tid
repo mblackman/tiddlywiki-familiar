@@ -145,14 +145,19 @@ Insert into note
 <$action-deletetiddler $filter="[<tasksState>]"/>&times;
 </$button>
 </div>
+<$list filter="[<tasksState>has[error]]" variable="ignore-tasks-error">
+//<$view tiddler=<<tasksState>> field="error"/>//
+</$list>
+<$list filter="[<tasksState>!has[error]]" variable="ignore-tasks-ok">
 <$transclude tiddler=<<tasksState>> mode="block"/>
-<$list filter="[<tasksState>get[text]!match[(no tasks found)]]" variable="ignore-hastasks">
+<$list filter="[<tasksState>get[text]!match[(no tasks found)]!is[blank]]" variable="ignore-hastasks">
 <div class="fam-info-actions">
 <$button class="fam-preset" tooltip="Append these tasks as an editable list at the end of the note body">
 <$action-sendmessage $message="tm-insert-tasks" $param=<<currentTiddler>>/>
 Insert into note
 </$button>
 </div>
+</$list>
 </$list>
 </div>
 </$list>
@@ -183,7 +188,7 @@ Unlinked mentions
 <$list filter="[<mentionsState>get[text]enlist-input[]]" variable="mentionTitle" emptyMessage="//No unlinked mentions found.//">
 <$button class="fam-tag-suggestion" tooltip="Convert first mention to a [[wikilink]]">
 <$action-sendmessage $message="tm-familiar-link-mention" title=<<currentTiddler>> target=<<mentionTitle>>/>
-+ [[<$text text=<<mentionTitle>>/>]]
++ Link <$text text=<<mentionTitle>>/>
 </$button>
 </$list>
 </div>

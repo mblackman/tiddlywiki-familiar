@@ -40,26 +40,45 @@ interface PendingRpc {
 
 export class Bm25WorkerEngine implements RetrievalEngine {
   private readonly wiki: TwWiki;
+  private readonly disableWorker: boolean;
   private worker: Worker | null = null;
   private workerUrl: string | null = null;
   private readonly fallbackIndex = new Bm25FIndex();
   private readonly pending = new Map<number, PendingRpc>();
   private nextId = 1;
-  private readyPromise: Promise<void>;
+  private readyPromise: Promise<void> | null = null;
   private usingWorker = false;
-  private indexedCount = 0;
+  private initialized = false;
+  private changesBound = false;
+  private fallbackPopulated = false;
+  private readonly indexedTitles = new Set<string>();
+  private readonly pendingChangedTitles = new Set<string>();
+  private changeFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(wiki: TwWiki, opts?: { disableWorker?: boolean }) {
     this.wiki = wiki;
-    if (!opts?.disableWorker) {
-      this.tryStartWorker();
-    }
-    this.readyPromise = this.initialIndex();
-    this.bindWikiChanges();
+    this.disableWorker = Boolean(opts?.disableWorker);
+    // Strict zero-idle-cost: defer Worker creation and wiki indexing until first search/ask/related call.
   }
 
   get isWorkerActive(): boolean {
     return this.usingWorker;
+  }
+
+  get isInitialized(): boolean {
+    return this.initialized;
+  }
+
+  private ensureInitialized(): Promise<void> {
+    if (!this.readyPromise) {
+      this.initialized = true;
+      if (!this.disableWorker) {
+        this.tryStartWorker();
+      }
+      this.bindWikiChanges();
+      this.readyPromise = this.initialIndex();
+    }
+    return this.readyPromise;
   }
 
   private tryStartWorker(): void {
@@ -83,6 +102,7 @@ export class Bm25WorkerEngine implements RetrievalEngine {
       w.onerror = () => {
         // Fallback transparently to main-thread BM25F if Worker crashes or CSP blocks it.
         this.teardownWorker();
+        this.fallbackPopulated = false;
       };
       this.worker = w;
       this.workerUrl = url;
@@ -135,14 +155,14 @@ export class Bm25WorkerEngine implements RetrievalEngine {
   private async initialIndex(): Promise<void> {
     const titles = this.wiki.filterTiddlers("[!is[system]!has[draft.of]]");
     const docs: Bm25Document[] = [];
+    this.indexedTitles.clear();
     for (const title of titles) {
       const tid = this.wiki.getTiddler(title);
       if (isIndexableTiddler(tid)) {
         docs.push(toBm25Doc(tid!));
+        this.indexedTitles.add(title);
       }
     }
-
-    this.indexedCount = docs.length;
 
     if (this.usingWorker) {
       try {
@@ -162,43 +182,57 @@ export class Bm25WorkerEngine implements RetrievalEngine {
         await new Promise<void>((r) => requestIdleCallback(() => r()));
       }
     }
+    this.fallbackPopulated = true;
+  }
+
+  private flushPendingChanges(): void {
+    this.changeFlushTimer = null;
+    const titles = Array.from(this.pendingChangedTitles);
+    this.pendingChangedTitles.clear();
+
+    for (const title of titles) {
+      const tid = this.wiki.getTiddler(title);
+      if (!tid || !isIndexableTiddler(tid)) {
+        this.indexedTitles.delete(title);
+        if (this.usingWorker) {
+          void this.callWorker({ type: "remove", title }).catch(() => {
+            this.fallbackIndex.remove(title);
+          });
+        } else {
+          this.fallbackIndex.remove(title);
+        }
+        continue;
+      }
+      this.indexedTitles.add(title);
+      const doc = toBm25Doc(tid);
+      if (this.usingWorker) {
+        void this.callWorker({ type: "upsert", doc }).catch(() => {
+          this.fallbackIndex.upsert(doc);
+        });
+      } else {
+        this.fallbackIndex.upsert(doc);
+      }
+    }
   }
 
   private bindWikiChanges(): void {
+    if (this.changesBound) return;
+    this.changesBound = true;
     this.wiki.addEventListener("change", (changes) => {
+      let queued = false;
       for (const title in changes) {
-        if (title.startsWith("$:/")) continue;
+        if (title.startsWith("$:/") || title.startsWith("Draft of '")) continue;
         const change = changes[title];
         if (!change) continue;
-        if (change.deleted) {
-          if (this.usingWorker) {
-            void this.callWorker({ type: "remove", title }).catch(() => {
-              this.fallbackIndex.remove(title);
-            });
-          } else {
-            this.fallbackIndex.remove(title);
-          }
-          continue;
+        if (!change.deleted) {
+          const tid = this.wiki.getTiddler(title);
+          if (tid?.fields["draft.of"]) continue;
         }
-        const tid = this.wiki.getTiddler(title);
-        if (!isIndexableTiddler(tid)) {
-          if (this.usingWorker) {
-            void this.callWorker({ type: "remove", title }).catch(() => {
-              this.fallbackIndex.remove(title);
-            });
-          } else {
-            this.fallbackIndex.remove(title);
-          }
-          continue;
-        }
-        const doc = toBm25Doc(tid!);
-        if (this.usingWorker) {
-          void this.callWorker({ type: "upsert", doc }).catch(() => {
-            this.fallbackIndex.upsert(doc);
-          });
-        } else {
-          this.fallbackIndex.upsert(doc);
-        }
+        this.pendingChangedTitles.add(title);
+        queued = true;
+      }
+      if (queued && !this.changeFlushTimer) {
+        this.changeFlushTimer = setTimeout(() => this.flushPendingChanges(), 400);
       }
     });
   }
@@ -218,7 +252,11 @@ export class Bm25WorkerEngine implements RetrievalEngine {
   }
 
   async search(query: string, opts?: SearchOptions): Promise<SearchResult> {
-    await this.readyPromise;
+    await this.ensureInitialized();
+    if (this.pendingChangedTitles.size > 0) {
+      if (this.changeFlushTimer) clearTimeout(this.changeFlushTimer);
+      this.flushPendingChanges();
+    }
     const limit = opts?.limit ?? 10;
     const allowedTitles = this.resolveAllowedTitles(opts?.filter);
 
@@ -235,10 +273,13 @@ export class Bm25WorkerEngine implements RetrievalEngine {
         hits = (res.hits as Bm25Hit[]) ?? [];
       } catch {
         this.teardownWorker();
-        await this.initialIndex();
+        this.fallbackPopulated = false;
       }
     }
     if (!this.usingWorker) {
+      if (!this.fallbackPopulated) {
+        await this.initialIndex();
+      }
       hits = this.fallbackIndex.search(query, {
         limit,
         allowedTitles: allowedTitles ? new Set(allowedTitles) : undefined,
@@ -258,7 +299,7 @@ export class Bm25WorkerEngine implements RetrievalEngine {
       totalCandidates: allowedTitles
         ? allowedTitles.length
         : this.usingWorker
-          ? this.indexedCount
+          ? this.indexedTitles.size
           : this.fallbackIndex.size,
       truncated: false
     };
@@ -310,16 +351,17 @@ export class Bm25WorkerEngine implements RetrievalEngine {
   }
 
   async related(title: string, limit = 5): Promise<SearchResult> {
-    await this.readyPromise;
+    await this.ensureInitialized();
     const target = this.wiki.getTiddler(title);
     if (!target) return { results: [], totalCandidates: 0, truncated: false };
 
     const targetTags = extractTags(target);
     const querySeed = `${title} ${targetTags.join(" ")} ${String(target.fields.text || "").slice(0, 600)}`;
-    const lexical = await this.search(querySeed, { limit: limit * 3, excludeTitle: title });
+    const lexical = await this.search(querySeed, { limit: limit * 4, excludeTitle: title });
 
     const links = new Set(this.wiki.getTiddlerLinks?.(title) ?? []);
     const backlinks = new Set(this.wiki.getTiddlerBacklinks?.(title) ?? []);
+    const alreadyConnected = new Set<string>([...links, ...backlinks]);
     const targetTagSet = new Set(targetTags.map((t) => t.toLowerCase()));
 
     const scoreMap = new Map<string, { score: number; snippet: string }>();
@@ -327,32 +369,41 @@ export class Bm25WorkerEngine implements RetrievalEngine {
       scoreMap.set(hit.title, { score: hit.score, snippet: hit.snippet });
     }
 
-    // 1-hop graph boost (links, backlinks, shared tags)
-    const graphNeighbors = new Set<string>([...links, ...backlinks]);
+    // Shared-tag neighborhood boost (exclude existing links/backlinks from boosting so
+    // Related Notes surfaces genuinely new connections instead of duplicating Info -> References).
+    const tagSiblings = new Set<string>();
     for (const tag of targetTags) {
       for (const sibling of this.wiki.getTiddlersWithTag?.(tag) ?? []) {
-        if (sibling !== title) graphNeighbors.add(sibling);
+        if (sibling !== title) tagSiblings.add(sibling);
       }
     }
 
-    for (const neighbor of graphNeighbors) {
-      if (neighbor === title) continue;
+    for (const neighbor of tagSiblings) {
+      if (neighbor === title || alreadyConnected.has(neighbor)) continue;
       const tid = this.wiki.getTiddler(neighbor);
       if (!isIndexableTiddler(tid)) continue;
       const prev = scoreMap.get(neighbor) ?? {
         score: 0,
         snippet: String(tid!.fields.text || "").replace(/\s+/g, " ").trim().slice(0, 180)
       };
-      let boost = 0;
-      if (links.has(neighbor) || backlinks.has(neighbor)) boost += 0.35;
       const sharedTags = extractTags(tid!).filter((t) => targetTagSet.has(t.toLowerCase())).length;
-      boost += Math.min(sharedTags, 3) * 0.2;
+      const boost = Math.min(sharedTags, 3) * 0.2;
       scoreMap.set(neighbor, { score: prev.score + boost, snippet: prev.snippet });
     }
 
-    const sorted = Array.from(scoreMap.entries())
-      .sort((a, b) => b[1].score - a[1].score || a[0].localeCompare(b[0]))
-      .slice(0, limit);
+    const unlinked: Array<[string, { score: number; snippet: string }]> = [];
+    const linked: Array<[string, { score: number; snippet: string }]> = [];
+    for (const entry of scoreMap.entries()) {
+      if (alreadyConnected.has(entry[0])) linked.push(entry);
+      else unlinked.push(entry);
+    }
+
+    const cmp = (a: [string, { score: number }], b: [string, { score: number }]) =>
+      b[1].score - a[1].score || a[0].localeCompare(b[0]);
+    unlinked.sort(cmp);
+    linked.sort(cmp);
+
+    const sorted = [...unlinked, ...linked].slice(0, limit);
     const maxScore = sorted[0]?.[1].score ?? 1;
 
     return {

@@ -62,12 +62,52 @@
             }
         },
         {
+            "file": "ui/SummaryBanner.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/plugins/mblackman/familiar/ui/SummaryBanner",
+                "tags": "$:/tags/ViewTemplate",
+                "list-before": "$:/core/ui/ViewTemplate/body"
+            }
+        },
+        {
             "file": "ui/ViewTemplate.tid",
             "fields": {
                 "type": "text/vnd.tiddlywiki",
                 "title": "$:/plugins/mblackman/familiar/ui/ViewTemplate",
                 "tags": "$:/tags/ViewTemplate",
-                "list-before": "$:/core/ui/ViewTemplate/body"
+                "list-after": "$:/core/ui/ViewTemplate/body"
+            }
+        },
+        {
+            "file": "ui/WikiHealth.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/plugins/mblackman/familiar/ui/WikiHealth",
+                "caption": "Wiki Health"
+            }
+        },
+        {
+            "file": "ui/KeyboardShortcut.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/plugins/mblackman/familiar/ui/KeyboardShortcut",
+                "tags": "$:/tags/KeyboardShortcut",
+                "key": "((familiar-search))"
+            }
+        },
+        {
+            "file": "config/ShortcutFamiliarSearch.tid",
+            "fields": {
+                "type": "text/plain",
+                "title": "$:/config/shortcuts/familiar-search"
+            }
+        },
+        {
+            "file": "config/ShortcutInfoFamiliarSearch.tid",
+            "fields": {
+                "type": "text/plain",
+                "title": "$:/config/ShortcutInfo/familiar-search"
             }
         },
         {

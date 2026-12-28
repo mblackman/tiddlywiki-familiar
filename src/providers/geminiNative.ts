@@ -17,6 +17,7 @@ const defaultFetch: FetchLike = (input, init) => globalThis.fetch(input, init);
 
 interface GeminiPart {
   text?: string;
+  thought?: boolean;
   functionCall?: { name?: string; args?: Record<string, unknown> };
   functionResponse?: { name: string; response: Record<string, unknown> };
 }
@@ -99,22 +100,31 @@ async function mapHttpError(resp: Response): Promise<LLMError> {
   });
 }
 
+function pushGeminiContent(contents: GeminiContent[], role: "user" | "model", parts: GeminiPart[]): void {
+  if (parts.length === 0) return;
+  const last = contents[contents.length - 1];
+  // Gemini requires strict user/model alternation: coalesce adjacent same-role turns
+  // (e.g., parallel tool responses or a retry after a failed/cancelled turn).
+  if (last && last.role === role) {
+    last.parts.push(...parts);
+    return;
+  }
+  contents.push({ role, parts });
+}
+
 function toGeminiContents(messages: ChatMessage[]): GeminiContent[] {
   const contents: GeminiContent[] = [];
   for (const msg of messages) {
     if (msg.role === "system") continue;
     if (msg.role === "tool") {
-      contents.push({
-        role: "user",
-        parts: [
-          {
-            functionResponse: {
-              name: msg.toolName || "tool",
-              response: { result: msg.content }
-            }
+      pushGeminiContent(contents, "user", [
+        {
+          functionResponse: {
+            name: msg.toolName || "tool",
+            response: { result: msg.content }
           }
-        ]
-      });
+        }
+      ]);
       continue;
     }
     const role: "user" | "model" = msg.role === "assistant" ? "model" : "user";
@@ -131,7 +141,7 @@ function toGeminiContents(messages: ChatMessage[]): GeminiContent[] {
         parts.push({ functionCall: { name: tc.name, args: parsedArgs } });
       }
     }
-    if (parts.length > 0) contents.push({ role, parts });
+    pushGeminiContent(contents, role, parts);
   }
   return contents;
 }
@@ -230,7 +240,7 @@ export class GeminiNativeProvider implements LLMProvider {
     let text = "";
     const toolCalls: ToolCall[] = [];
     for (const part of parts) {
-      if (part.text) text += part.text;
+      if (part.text && !part.thought) text += part.text;
       if (part.functionCall?.name) {
         toolCalls.push({
           id: `gemini_call_${toolCalls.length + 1}`,
@@ -295,7 +305,7 @@ export class GeminiNativeProvider implements LLMProvider {
           if (candidate?.finishReason) finishReason = candidate.finishReason;
           const parts = candidate?.content?.parts ?? [];
           for (const part of parts) {
-            if (part.text) {
+            if (part.text && !part.thought) {
               text += part.text;
               onDelta(part.text);
             }

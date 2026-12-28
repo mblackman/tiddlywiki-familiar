@@ -1,0 +1,41 @@
+\whitespace trim
+<$list filter="[<currentTiddler>!has[draft.of]!is[missing]]" variable="ignore-sum-banner">
+<$let sumLoading={{{ [[$:/state/familiar/loading/summarize/]addsuffix<currentTiddler>] }}}
+      sumError={{{ [[$:/temp/familiar/summary-error/]addsuffix<currentTiddler>] }}}>
+<$list filter="[<sumLoading>get[text]match[yes]] [<sumError>!is[missing]] [<currentTiddler>has[summary]] +[limit[1]]" variable="ignore-sum-any">
+<div class="fam-summary-banner">
+<$reveal state=<<sumLoading>> type="match" text="yes">
+<div class="fam-related-loading"><span class="fam-spinner"></span> Summarizing note...</div>
+</$reveal>
+<$reveal state=<<sumLoading>> type="nomatch" text="yes">
+<$list filter="[<sumError>!is[missing]]" variable="ignore-banner-err">
+<div class="fam-callout fam-callout-danger">
+<$button class="tc-btn-invisible fam-btn-clear" tooltip="Dismiss error"><$action-deletetiddler $filter="[<sumError>]"/>&times;</$button>
+<$text text={{{ [<sumError>get[text]] }}}/>
+</div>
+</$list>
+<$list filter="[<currentTiddler>has[summary]]" variable="ignore-banner-sum">
+<div class="fam-related-box fam-summary-box">
+<div class="fam-related-head">
+<svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>AI Summary
+<$button class="tc-btn-invisible fam-related-refresh" tooltip="Re-summarize this note">
+<$action-sendmessage $message="tm-summarize-tiddler" $param=<<currentTiddler>>/>&#8635;
+</$button>
+<$button class="tc-btn-invisible fam-related-clear" tooltip="Clear summary">
+<$action-deletefield $tiddler=<<currentTiddler>> $field="summary"/>&times;
+</$button>
+</div>
+<$transclude field="summary" mode="block"/>
+<div class="fam-info-actions">
+<$button class="fam-preset" tooltip="Write this summary as an editable block at the top of the note body">
+<$action-sendmessage $message="tm-insert-summary" $param=<<currentTiddler>>/>
+Insert into note
+</$button>
+</div>
+</div>
+</$list>
+</$reveal>
+</div>
+</$list>
+</$let>
+</$list>

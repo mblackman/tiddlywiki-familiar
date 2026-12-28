@@ -115,15 +115,24 @@ export class HybridRetrievalEngine implements RetrievalEngine {
     const client = new DirectEmbedClient(cfg, this.fetchFn);
 
     const titles = this.wiki.filterTiddlers("[!is[system]!has[draft.of]]");
+    const liveTitles = new Set<string>();
     const pending: Array<{ title: string; text: string; hash: string }> = [];
     let totalIndexable = 0;
 
     for (const title of titles) {
       const payload = this.buildEmbedPayload(title);
       if (!payload) continue;
+      liveTitles.add(title);
       totalIndexable++;
       if (!this.store.hasFresh(title, payload.hash)) {
         pending.push({ title, text: payload.text, hash: payload.hash });
+      }
+    }
+
+    // Prune deleted or non-indexable tiddlers from the vector store.
+    for (const cachedTitle of this.store.titles()) {
+      if (!liveTitles.has(cachedTitle)) {
+        await this.store.remove(cachedTitle);
       }
     }
 
@@ -238,11 +247,19 @@ export class HybridRetrievalEngine implements RetrievalEngine {
     const maxCharsPerNote = opts?.maxCharsPerNote ?? 4000;
     const maxTotalChars = opts?.maxTotalChars ?? 24000;
     const searchRes = await this.search(query, { filter: opts?.filter, limit: topK });
+    let hits = searchRes.results;
+    if (hits.length === 0 && opts?.filter && opts.filter.trim()) {
+      const allowed = this.wiki
+        .filterTiddlers(opts.filter.trim())
+        .filter((t) => isIndexableTiddler(this.wiki.getTiddler(t), { allowSystem: true }))
+        .slice(0, topK);
+      hits = allowed.map((title) => ({ title, score: 1, snippet: "" }));
+    }
     const notes: RetrievedNote[] = [];
     let totalChars = 0;
     let truncated = false;
 
-    for (const hit of searchRes.results) {
+    for (const hit of hits) {
       const tid = this.wiki.getTiddler(hit.title);
       if (!tid) continue;
       const rawText = String(tid.fields.text || "");
@@ -279,11 +296,33 @@ export class HybridRetrievalEngine implements RetrievalEngine {
       if (!payload || this.store.size === 0) {
         return { ...lexRelated, results: lexRelated.results.slice(0, limit) };
       }
-      const client = new DirectEmbedClient(cfg, this.fetchFn);
-      const [qVec] = await client.embedBatch([payload.text], "document");
-      if (!qVec) return { ...lexRelated, results: lexRelated.results.slice(0, limit) };
-      const vecHits = this.store.search(qVec, { limit: Math.max(limit * 2, 10), excludeTitle: title });
-      const fused = fuseReciprocalRank(lexRelated.results, vecHits, { limit });
+      const cached = this.store.get(title);
+      let vecHits: Array<{ title: string; cosine: number }>;
+      if (cached && cached.hash === payload.hash) {
+        // Reuse cached Int8 vector with zero network call.
+        vecHits = this.store.searchByInt8(cached.int8, {
+          limit: Math.max(limit * 3, 15),
+          excludeTitle: title
+        });
+      } else {
+        const client = new DirectEmbedClient(cfg, this.fetchFn);
+        const [qVec] = await client.embedBatch([payload.text], "document");
+        if (!qVec) return { ...lexRelated, results: lexRelated.results.slice(0, limit) };
+        vecHits = this.store.search(qVec, { limit: Math.max(limit * 3, 15), excludeTitle: title });
+      }
+      const alreadyConnected = new Set<string>([
+        ...(this.wiki.getTiddlerLinks?.(title) ?? []),
+        ...(this.wiki.getTiddlerBacklinks?.(title) ?? [])
+      ]);
+      const unlinkedVec = vecHits.filter((h) => !alreadyConnected.has(h.title));
+      const fused = fuseReciprocalRank(
+        lexRelated.results.filter((h) => !alreadyConnected.has(h.title)),
+        unlinkedVec,
+        { limit }
+      );
+      if (fused.length === 0) {
+        return { ...lexRelated, results: lexRelated.results.slice(0, limit) };
+      }
       return {
         results: fused.map((f) => ({
           title: f.title,

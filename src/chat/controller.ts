@@ -141,7 +141,7 @@ export class ChatStreamController {
       if (aborted) {
         // Locked decision: keep partial streamed text as an assistant turn ending with //(stopped)//.
         // If zero text arrived yet, clear silently.
-        const partial = accumulated.trim();
+        const partial = sanitizeWikitextOutput(accumulated.trim());
         if (partial.length > 0) {
           this.transcript.appendTurn(
             "assistant",

@@ -84,6 +84,7 @@ export class Int8VectorStore {
   private db: IDBDatabase | null = null;
   private activeModel = "";
   private activeDim = 0;
+  private loadedKey = "";
 
   constructor(scope: string) {
     this.scope = scope;
@@ -93,22 +94,38 @@ export class Int8VectorStore {
     return this.records.size;
   }
 
+  get(title: string): VectorRecord | undefined {
+    return this.records.get(title);
+  }
+
+  titles(): string[] {
+    return Array.from(this.records.keys());
+  }
+
   private idbKey(title: string, model: string, dim: number): string {
     return `${this.scope}\0${model}\0${dim}\0${title}`;
   }
 
   async open(model: string, dim: number): Promise<void> {
+    const targetKey = `${model}\0${dim}`;
     if (this.activeModel !== model || this.activeDim !== dim) {
       this.records.clear();
       this.activeModel = model;
       this.activeDim = dim;
+      this.loadedKey = "";
     }
+
+    // Already loaded into memory for this (model, dim): skip redundant IndexedDB getAll().
+    if (this.loadedKey === targetKey) return;
 
     if (typeof navigator !== "undefined" && navigator.storage?.persist) {
       void navigator.storage.persist().catch(() => {});
     }
 
-    if (typeof indexedDB === "undefined") return;
+    if (typeof indexedDB === "undefined") {
+      this.loadedKey = targetKey;
+      return;
+    }
 
     if (!this.db) {
       this.db = await new Promise<IDBDatabase | null>((resolve) => {
@@ -128,7 +145,10 @@ export class Int8VectorStore {
       });
     }
 
-    if (!this.db) return;
+    if (!this.db) {
+      this.loadedKey = targetKey;
+      return;
+    }
 
     await new Promise<void>((resolve) => {
       try {
@@ -138,7 +158,8 @@ export class Int8VectorStore {
         req.onsuccess = () => {
           const rows = (req.result as StoredIdbRow[]) ?? [];
           for (const row of rows) {
-            if (row.scope === this.scope && row.model === model && row.dim === dim) {
+            // Match by scope + model (allow actual provider dim, e.g., Ollama 768d).
+            if (row.scope === this.scope && row.model === model) {
               this.records.set(row.title, {
                 title: row.title,
                 hash: row.hash,
@@ -155,20 +176,22 @@ export class Int8VectorStore {
         resolve();
       }
     });
+    this.loadedKey = targetKey;
   }
 
   hasFresh(title: string, hash: string): boolean {
     const rec = this.records.get(title);
-    return Boolean(rec && rec.hash === hash && rec.model === this.activeModel && rec.dim === this.activeDim);
+    return Boolean(rec && rec.hash === hash && rec.model === this.activeModel);
   }
 
   async put(title: string, hash: string, vec: Float32Array | number[]): Promise<void> {
     const int8 = quantizeL2ToInt8(vec);
+    const actualDim = int8.length || this.activeDim;
     const rec: VectorRecord = {
       title,
       hash,
       model: this.activeModel,
-      dim: this.activeDim || int8.length,
+      dim: actualDim,
       int8
     };
     this.records.set(title, rec);
@@ -196,9 +219,10 @@ export class Int8VectorStore {
   }
 
   async remove(title: string): Promise<void> {
+    const existing = this.records.get(title);
     this.records.delete(title);
     if (!this.db) return;
-    const key = this.idbKey(title, this.activeModel, this.activeDim);
+    const key = this.idbKey(title, existing?.model || this.activeModel, existing?.dim || this.activeDim);
     await new Promise<void>((resolve) => {
       try {
         const tx = this.db!.transaction(STORE_NAME, "readwrite");
@@ -213,11 +237,22 @@ export class Int8VectorStore {
 
   async clear(): Promise<void> {
     this.records.clear();
+    this.loadedKey = "";
     if (!this.db) return;
+    // Scope-isolated clear: delete only records belonging to this wiki scope.
     await new Promise<void>((resolve) => {
       try {
         const tx = this.db!.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).clear();
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const rows = (req.result as StoredIdbRow[]) ?? [];
+          for (const row of rows) {
+            if (row.scope === this.scope) {
+              store.delete(row.key);
+            }
+          }
+        };
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
       } catch {
@@ -226,12 +261,11 @@ export class Int8VectorStore {
     });
   }
 
-  search(
-    queryVec: Float32Array | number[],
+  searchByInt8(
+    qInt8: Int8Array,
     opts?: { limit?: number; allowedTitles?: Set<string>; excludeTitle?: string }
   ): VectorSearchHit[] {
     const limit = opts?.limit ?? 20;
-    const qInt8 = quantizeL2ToInt8(queryVec);
     const scored: VectorSearchHit[] = [];
 
     for (const [title, rec] of this.records.entries()) {
@@ -245,5 +279,12 @@ export class Int8VectorStore {
 
     scored.sort((a, b) => b.cosine - a.cosine || a.title.localeCompare(b.title));
     return scored.slice(0, limit);
+  }
+
+  search(
+    queryVec: Float32Array | number[],
+    opts?: { limit?: number; allowedTitles?: Set<string>; excludeTitle?: string }
+  ): VectorSearchHit[] {
+    return this.searchByInt8(quantizeL2ToInt8(queryVec), opts);
   }
 }

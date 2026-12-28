@@ -28,7 +28,10 @@ import { WikiCapabilities } from "./capabilities/wikiCapabilities";
 declare const $tw: TwGlobal;
 
 const SEARCH_RESULT_PREFIX = "$:/temp/familiar/search/result/";
+const HEALTH_ORPHAN_PREFIX = "$:/temp/familiar/health/orphan/";
+const HEALTH_TAG_PREFIX = "$:/temp/familiar/health/tag/";
 const DIGEST_DEBOUNCE_MS = 4000;
+const SEARCH_DEBOUNCE_MS = 150;
 
 export const name = "tiddly-familiar";
 export const platforms = ["browser"];
@@ -37,9 +40,12 @@ export const before = ["render"];
 export const synchronous = true;
 
 export function startup(): void {
-  const dbg = (msg: string) => {
-    $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/familiar/debug", text: msg }));
-    console.log("[familiar]", msg);
+  const dbg = (msg: string, isError = false) => {
+    if (isError || ($tw.wiki.getTiddlerText("$:/config/mblackman/familiar/Debug") || "").trim() === "yes") {
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/familiar/debug", text: msg }));
+    }
+    if (isError) console.error("[familiar]", msg);
+    else console.log("[familiar]", msg);
   };
 
   try {
@@ -204,14 +210,17 @@ export function startup(): void {
       }
     });
 
-    // Keep chat logs pinned to the newest message.
+    // Keep chat logs pinned to the newest message only when the user is already near the bottom.
     let scrollPending = false;
     const scrollChatLogs = () => {
       scrollPending = false;
       if (typeof document === "undefined") return;
       const logs = document.querySelectorAll(".fam-chat-log");
       logs.forEach((el) => {
-        el.scrollTop = el.scrollHeight;
+        const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (distFromBottom < 96) {
+          el.scrollTop = el.scrollHeight;
+        }
       });
     };
     $tw.wiki.addEventListener("change", (changes) => {
@@ -233,6 +242,143 @@ export function startup(): void {
     const clearSearchResults = () => {
       for (const t of $tw.wiki.filterTiddlers(`[prefix[${SEARCH_RESULT_PREFIX}]]`)) {
         $tw.wiki.deleteTiddler(t);
+      }
+    };
+
+    const clearHealthResults = () => {
+      for (const t of $tw.wiki.filterTiddlers(`[prefix[${HEALTH_ORPHAN_PREFIX}]]`)) {
+        $tw.wiki.deleteTiddler(t);
+      }
+      for (const t of $tw.wiki.filterTiddlers(`[prefix[${HEALTH_TAG_PREFIX}]]`)) {
+        $tw.wiki.deleteTiddler(t);
+      }
+    };
+
+    let searchSeq = 0;
+    let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const executeSearch = (allowEmptyHint: boolean) => {
+      const query = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      const seq = ++searchSeq;
+      if (!query) {
+        clearSearchResults();
+        $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "" }));
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/state/familiar/search-results",
+            text: allowEmptyHint ? "//Type something to search for.//" : ""
+          })
+        );
+        return;
+      }
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "yes" }));
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/search-results", text: "" }));
+      const limit = loadSettings($tw.wiki, secrets).searchResultCount;
+      void retrieval
+        .search(query, { filter: filter || undefined, limit })
+        .then((data) => {
+          if (seq !== searchSeq) return;
+          clearSearchResults();
+          data.results.forEach((r, idx) => {
+            const matchedFields = Array.isArray(r.matchedFields) ? r.matchedFields : [];
+            $tw.wiki.addTiddler(
+              new $tw.Tiddler({
+                title: SEARCH_RESULT_PREFIX + padTurn(idx + 1),
+                caption: r.title,
+                score: String(Math.round(Math.min(1, Math.max(0, r.score)) * 100)),
+                "matched-fields": $tw.utils.stringifyList(matchedFields),
+                snippet: (r.snippet || "").replace(/\s+/g, " ").trim()
+              })
+            );
+          });
+          const note = data.results.length === 0 ? "//No matches.//" : "";
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/search-results", text: note }));
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "" }));
+        })
+        .catch((err) => {
+          if (seq !== searchSeq) return;
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: "$:/state/familiar/search-results",
+              text: `//${formatAskError(err)}//`
+            })
+          );
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "" }));
+        });
+    };
+
+    // Debounced as-you-type local search when in Search mode (zero LLM cost).
+    $tw.wiki.addEventListener("change", (changes) => {
+      if (!changes["$:/temp/volatile/familiar/question"] && !changes["$:/temp/volatile/familiar/filter"]) {
+        return;
+      }
+      if (($tw.wiki.getTiddlerText("$:/state/familiar/mode") || "") !== "search") {
+        return;
+      }
+      if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(() => {
+        searchDebounceTimer = null;
+        executeSearch(false);
+      }, SEARCH_DEBOUNCE_MS);
+    });
+
+    const runWikiHealth = async () => {
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: "$:/temp/familiar/health/status",
+          text: "scanning",
+          orphans: "0",
+          tags: "0",
+          turns: "0"
+        })
+      );
+      try {
+        const report = await capabilities.auditGraphWithSuggestions(30);
+        clearHealthResults();
+        report.orphans.forEach((item, idx) => {
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: HEALTH_ORPHAN_PREFIX + padTurn(idx + 1),
+              note: item.title,
+              suggestions: $tw.utils.stringifyList(item.suggestions)
+            })
+          );
+        });
+        report.fragmentedTags.forEach((group, idx) => {
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: HEALTH_TAG_PREFIX + padTurn(idx + 1),
+              canonical: group.canonical,
+              variants: $tw.utils.stringifyList(group.variants.map((v) => v.tag)),
+              summary: group.variants.map((v) => `${v.tag} (${v.count})`).join(" / ")
+            })
+          );
+        });
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/health/turns",
+            count: String(report.orphanChatTurns.length),
+            text: $tw.utils.stringifyList(report.orphanChatTurns)
+          })
+        );
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/health/status",
+            text: "ready",
+            orphans: String(report.orphans.length),
+            tags: String(report.fragmentedTags.length),
+            turns: String(report.orphanChatTurns.length)
+          })
+        );
+      } catch (err) {
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/health/status",
+            text: "error",
+            error: formatAskError(err)
+          })
+        );
       }
     };
 
@@ -323,6 +469,7 @@ export function startup(): void {
       const qState = `$:/temp/volatile/familiar/note-question/${note}`;
       const askingState = `$:/state/familiar/note-asking/${note}`;
       const answerState = `$:/state/familiar/note-answer/${note}`;
+      const traceState = `$:/state/familiar/note-trace/${note}`;
       const question = ($tw.wiki.getTiddlerText(qState) || "").trim();
       if (!question) return;
       const history = transcript.historyFor(transcript.turnPrefixFor(note));
@@ -330,13 +477,15 @@ export function startup(): void {
       $tw.wiki.addTiddler(new $tw.Tiddler({ title: qState, text: "" }));
       $tw.wiki.addTiddler(new $tw.Tiddler({ title: askingState, text: "yes" }));
       $tw.wiki.addTiddler(new $tw.Tiddler({ title: answerState, text: "" }));
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: traceState, text: "" }));
       void streamController.runStream({
         key,
         question,
         history,
         note,
         answerState,
-        askingState
+        askingState,
+        traceState
       });
     });
 
@@ -472,48 +621,124 @@ export function startup(): void {
     });
 
     $tw.rootWidget.addEventListener("tm-familiar-search", () => {
-      if (($tw.wiki.getTiddlerText("$:/state/familiar/searching") || "") === "yes") return;
-      const query = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+      }
+      executeSearch(true);
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-open-search-results", () => {
+      const mode = ($tw.wiki.getTiddlerText("$:/state/familiar/mode") || "").trim();
+      let titles: string[] = [];
+      if (mode === "search") {
+        titles = $tw.wiki
+          .filterTiddlers(`[prefix[${SEARCH_RESULT_PREFIX}]sort[title]]`)
+          .map((t) => String($tw.wiki.getTiddler(t)?.fields.caption || "").trim())
+          .filter(Boolean);
+      }
+      if (titles.length === 0) {
+        const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+        if (filter) {
+          try {
+            const matched = $tw.wiki.filterTiddlers(filter);
+            if (!(matched.length === 1 && matched[0]?.startsWith("Filter error:"))) {
+              titles = matched.filter((t) => !t.startsWith("$:/"));
+            }
+          } catch {
+            titles = [];
+          }
+        }
+      }
+      for (const title of titles.slice(0, 15)) {
+        $tw.wiki.addToStory?.(title);
+      }
+      if (titles[0]) $tw.wiki.addToHistory?.(titles[0]);
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-open-advanced-search", () => {
       const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
-      if (!query) {
+      const query = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      if (filter) {
+        $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/advancedsearch/input", text: filter }));
+        $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/advancedsearch", text: filter }));
         $tw.wiki.addTiddler(
           new $tw.Tiddler({
-            title: "$:/state/familiar/search-results",
-            text: "//Type something to search for.//"
+            title: "$:/state/tab--1498284803",
+            text: "$:/core/ui/AdvancedSearch/Filter"
           })
         );
-        return;
+      } else if (query) {
+        $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/advancedsearch/input", text: query }));
+        $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/advancedsearch", text: query }));
       }
-      clearSearchResults();
-      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "yes" }));
-      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/search-results", text: "" }));
-      const limit = loadSettings($tw.wiki, secrets).searchResultCount;
-      void retrieval
-        .search(query, { filter: filter || undefined, limit })
-        .then((data) => {
-          data.results.forEach((r, idx) => {
-            $tw.wiki.addTiddler(
-              new $tw.Tiddler({
-                title: SEARCH_RESULT_PREFIX + padTurn(idx + 1),
-                caption: r.title,
-                score: String(Math.round(Math.min(1, Math.max(0, r.score)) * 100)),
-                snippet: (r.snippet || "").replace(/\s+/g, " ").trim()
-              })
-            );
-          });
-          const note = data.results.length === 0 ? "//No matches.//" : "";
-          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/search-results", text: note }));
-          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "" }));
+      $tw.wiki.addToStory?.("$:/AdvancedSearch");
+      $tw.wiki.addToHistory?.("$:/AdvancedSearch");
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-focus-search", () => {
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/sidebar", text: "yes" }));
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: "$:/state/tab/sidebar--595412856",
+          text: "$:/plugins/mblackman/familiar/ui/SidebarPanel"
         })
-        .catch((err) => {
-          $tw.wiki.addTiddler(
-            new $tw.Tiddler({
-              title: "$:/state/familiar/search-results",
-              text: `//${formatAskError(err)}//`
-            })
-          );
-          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "" }));
-        });
+      );
+      for (const tabState of $tw.wiki.filterTiddlers("[prefix[$:/state/tab/sidebar]]")) {
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: tabState,
+            text: "$:/plugins/mblackman/familiar/ui/SidebarPanel"
+          })
+        );
+      }
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/mode", text: "search" }));
+      if (typeof document !== "undefined") {
+        setTimeout(() => {
+          const input = document.querySelector<HTMLElement>(".fam-composer .fam-input");
+          input?.focus();
+        }, 40);
+      }
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-open-health", () => {
+      const healthTitle = "$:/plugins/mblackman/familiar/ui/WikiHealth";
+      $tw.wiki.addToStory?.(healthTitle);
+      $tw.wiki.addToHistory?.(healthTitle);
+      if (($tw.wiki.getTiddlerText("$:/temp/familiar/health/status") || "") !== "scanning") {
+        void runWikiHealth();
+      }
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-run-health", () => {
+      if (($tw.wiki.getTiddlerText("$:/temp/familiar/health/status") || "") === "scanning") return;
+      void runWikiHealth();
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-health-link-orphan", (event) => {
+      const orphan = String(event.paramObject?.orphan || "").trim();
+      const neighbor = String(event.paramObject?.neighbor || "").trim();
+      if (!orphan || !neighbor) return;
+      if (capabilities.linkOrphanToNeighbor(orphan, neighbor)) {
+        void runWikiHealth();
+      }
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-health-merge-tag", (event) => {
+      const keep = String(event.paramObject?.keep || "").trim();
+      const variantsRaw = String(event.paramObject?.variants || "").trim();
+      if (!keep || !variantsRaw) return;
+      const variants = $tw.utils.parseStringArray?.(variantsRaw) ?? variantsRaw.split(/\s+/);
+      if (capabilities.mergeTag(keep, variants) > 0) {
+        void runWikiHealth();
+      }
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-health-cleanup-turns", () => {
+      const removed = capabilities.cleanupOrphanChatTurns();
+      if (removed > 0) {
+        void runWikiHealth();
+      }
     });
 
     // --- Settings Actions: Browser-Local Keys, Device Override, Connection Test ---
@@ -594,6 +819,6 @@ export function startup(): void {
     const activeSettings = loadSettings($tw.wiki, secrets);
     dbg(`ready (serverless) - provider=${activeSettings.provider} model=${activeSettings.model}`);
   } catch (e) {
-    dbg(`STARTUP ERROR: ${e instanceof Error && e.stack ? e.stack : String(e)}`);
+    dbg(`STARTUP ERROR: ${e instanceof Error && e.stack ? e.stack : String(e)}`, true);
   }
 }

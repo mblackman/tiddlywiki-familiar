@@ -59,7 +59,7 @@ describe("Bm25FIndex & Bm25WorkerEngine", () => {
     expect(idx.search("borgbackup")).toEqual([]);
   });
 
-  it("keeps index synced with $tw.wiki change events and applies 1-hop graph boost for related()", async () => {
+  it("keeps index synced with $tw.wiki change events and prioritizes unlinked neighbors in related()", async () => {
     const { tw } = createMockTw([
       { title: "Sourdough", tags: ["Baking"], text: "75% hydration. Uses [[Levain]]." },
       { title: "Levain", tags: ["Baking"], text: "1:2:2 starter feed." },
@@ -76,7 +76,8 @@ describe("Bm25FIndex & Bm25WorkerEngine", () => {
     expect(res2.results.map((r) => r.title)).toContain("Ciabatta");
 
     const rel = await engine.related("Sourdough", 5);
-    expect(rel.results[0]?.title).toBe("Levain");
+    expect(rel.results[0]?.title).toBe("Ciabatta");
+    expect(rel.results.map((r) => r.title)).toContain("Levain");
 
     // Live delete removes from index
     tw.wiki.deleteTiddler("Ciabatta");

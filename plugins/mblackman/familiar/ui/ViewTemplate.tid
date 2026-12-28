@@ -1,8 +1,9 @@
 <$list filter="[all[current]!has[draft.of]tag[ai-chat]]" variable="ignore-chat-note">
-<$let turnPrefix={{{ [[$:/familiar/chat/]addsuffix<currentTiddler>addsuffix[/turn/]] }}}
+<$let turnPrefix={{{ [{!!chat-id}!is[blank]else<currentTiddler>addprefix[$:/familiar/chat/]addsuffix[/turn/]] }}}
       noteQState={{{ [[$:/temp/volatile/familiar/note-question/]addsuffix<currentTiddler>] }}}
       noteAskingState={{{ [[$:/state/familiar/note-asking/]addsuffix<currentTiddler>] }}}
-      noteAnswerState={{{ [[$:/state/familiar/note-answer/]addsuffix<currentTiddler>] }}}>
+      noteAnswerState={{{ [[$:/state/familiar/note-answer/]addsuffix<currentTiddler>] }}}
+      noteTraceState={{{ [[$:/state/familiar/note-trace/]addsuffix<currentTiddler>] }}}>
 <div class="fam-chat fam-chat-note">
 <$list filter="[prefix<turnPrefix>sort[title]]" variable="turn" emptyMessage="""<div class="fam-empty">No questions yet - ask one below to start the record.</div>""">
 <$let turnClass={{{ [<turn>get[role]match[user]then[fam-turn fam-turn-user]else[fam-turn fam-turn-ai]] }}}>
@@ -26,6 +27,12 @@
 </$let>
 </$list>
 <$reveal state=<<noteAskingState>> type="match" text="yes" tag="div">
+<$reveal state=<<noteTraceState>> type="nomatch" text="" tag="div">
+<details class="fam-trace fam-trace-live" open>
+<summary>Searching wiki...</summary>
+<div class="fam-trace-body"><$transclude tiddler=<<noteTraceState>> mode="block"/></div>
+</details>
+</$reveal>
 <$reveal state=<<noteAnswerState>> type="match" text="" tag="div">
 <div class="fam-turn fam-turn-ai fam-turn-typing"><span class="fam-typing"><span></span><span></span><span></span></span></div>
 </$reveal>

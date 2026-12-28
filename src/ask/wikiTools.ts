@@ -95,6 +95,17 @@ const STANDARD_FIELDS = new Set([
   "title", "text", "type", "tags", "created", "modified", "creator", "modifier", "draft.of", "draft.title"
 ]);
 
+/**
+ * TiddlyWiki 5's `filterTiddlers()` does not throw on syntax errors; it returns
+ * a 1-element array containing `"Filter error: ..."`.
+ */
+export function detectFilterError(matches: string[]): string | null {
+  if (matches.length === 1 && typeof matches[0] === "string" && matches[0].startsWith("Filter error:")) {
+    return matches[0];
+  }
+  return null;
+}
+
 export class WikiToolExecutor {
   private readonly wiki: TwWiki;
   private readonly retrieval: RetrievalEngine;
@@ -104,7 +115,23 @@ export class WikiToolExecutor {
     this.retrieval = retrieval;
   }
 
-  async execute(name: string, argumentsJson: string): Promise<ToolExecutionOutcome> {
+  private resolveScopeSet(scopeFilter?: string): Set<string> | undefined {
+    const trimmed = (scopeFilter || "").trim();
+    if (!trimmed) return undefined;
+    try {
+      const matched = this.wiki.filterTiddlers(trimmed);
+      if (detectFilterError(matched)) return new Set<string>();
+      return new Set(matched.filter((t) => !t.startsWith("$:/")));
+    } catch {
+      return new Set<string>();
+    }
+  }
+
+  async execute(
+    name: string,
+    argumentsJson: string,
+    scopeFilter?: string
+  ): Promise<ToolExecutionOutcome> {
     let args: Record<string, unknown> = {};
     try {
       args = JSON.parse(argumentsJson || "{}") as Record<string, unknown>;
@@ -116,15 +143,17 @@ export class WikiToolExecutor {
       };
     }
 
+    const scopeSet = this.resolveScopeSet(scopeFilter);
+
     switch (name) {
       case "search_wiki":
-        return this.runSearchWiki(args);
+        return this.runSearchWiki(args, scopeFilter, scopeSet);
       case "run_filter":
-        return this.runFilter(args);
+        return this.runFilter(args, scopeSet);
       case "get_tiddler":
-        return this.runGetTiddler(args);
+        return this.runGetTiddler(args, scopeSet);
       case "get_connections":
-        return this.runGetConnections(args);
+        return this.runGetConnections(args, scopeSet);
       case "list_taxonomy":
         return this.runListTaxonomy(args);
       default:
@@ -136,9 +165,13 @@ export class WikiToolExecutor {
     }
   }
 
-  private async runSearchWiki(args: Record<string, unknown>): Promise<ToolExecutionOutcome> {
+  private async runSearchWiki(
+    args: Record<string, unknown>,
+    scopeFilter?: string,
+    scopeSet?: Set<string>
+  ): Promise<ToolExecutionOutcome> {
     const query = String(args.query || "").trim();
-    const filter = args.filter ? String(args.filter).trim() : undefined;
+    const argFilter = args.filter ? String(args.filter).trim() : undefined;
     const limit = Math.min(20, Math.max(1, Number(args.limit) || 8));
     if (!query) {
       return {
@@ -147,24 +180,47 @@ export class WikiToolExecutor {
         discoveredTitles: []
       };
     }
-    const res = await this.retrieval.search(query, { filter, limit });
-    const discovered = res.results.map((r) => r.title);
+    const effectiveFilter = scopeFilter?.trim() ? scopeFilter.trim() : argFilter;
+    const res = await this.retrieval.search(query, {
+      filter: effectiveFilter,
+      limit: argFilter && scopeSet ? Math.min(50, limit * 3) : limit
+    });
+    let results = res.results.filter((r) => !r.title.startsWith("$:/"));
+    if (scopeSet) {
+      results = results.filter((r) => scopeSet.has(r.title));
+    }
+    if (argFilter && scopeSet) {
+      try {
+        const argMatches = this.wiki.filterTiddlers(argFilter);
+        if (!detectFilterError(argMatches)) {
+          const argSet = new Set(argMatches);
+          results = results.filter((r) => argSet.has(r.title));
+        }
+      } catch {
+        // ignore invalid secondary filter
+      }
+    }
+    results = results.slice(0, limit);
+    const discovered = results.map((r) => r.title);
     return {
       output: JSON.stringify({
-        totalCandidates: res.totalCandidates,
-        results: res.results.map((r) => ({
+        totalCandidates: scopeSet ? scopeSet.size : res.totalCandidates,
+        results: results.map((r) => ({
           title: r.title,
           score: Number(r.score.toFixed(3)),
           snippet: r.snippet.slice(0, 220),
           matchedFields: r.matchedFields
         }))
       }),
-      summary: `searched "${query}" -> ${res.results.length} hit(s)`,
+      summary: `searched "${query}" -> ${results.length} hit(s)`,
       discoveredTitles: discovered
     };
   }
 
-  private runFilter(args: Record<string, unknown>): ToolExecutionOutcome {
+  private runFilter(
+    args: Record<string, unknown>,
+    scopeSet?: Set<string>
+  ): ToolExecutionOutcome {
     const filter = String(args.filter || "").trim();
     const limit = Math.min(50, Math.max(1, Number(args.limit) || 30));
     const fields = Array.isArray(args.fields) ? args.fields.map(String) : [];
@@ -185,6 +241,18 @@ export class WikiToolExecutor {
         discoveredTitles: []
       };
     }
+
+    const filterErr = detectFilterError(matched);
+    if (filterErr) {
+      return {
+        output: JSON.stringify({ error: filterErr }),
+        summary: `filter error for ${filter}`,
+        discoveredTitles: []
+      };
+    }
+
+    // Security & scope boundary: never expose $:/ system tiddlers and honor active sidebar filter.
+    matched = matched.filter((t) => !t.startsWith("$:/") && (!scopeSet || scopeSet.has(t)));
 
     const slice = matched.slice(0, limit);
     const items = slice.map((title) => {
@@ -210,7 +278,10 @@ export class WikiToolExecutor {
     };
   }
 
-  private runGetTiddler(args: Record<string, unknown>): ToolExecutionOutcome {
+  private runGetTiddler(
+    args: Record<string, unknown>,
+    scopeSet?: Set<string>
+  ): ToolExecutionOutcome {
     const title = String(args.title || "").trim();
     const maxChars = Math.min(8000, Math.max(200, Number(args.max_chars) || 4000));
     const rendered = Boolean(args.rendered);
@@ -218,6 +289,20 @@ export class WikiToolExecutor {
       return {
         output: JSON.stringify({ error: "title is required" }),
         summary: "missing title",
+        discoveredTitles: []
+      };
+    }
+    if (title.startsWith("$:/")) {
+      return {
+        output: JSON.stringify({ error: "System tiddlers ($:/) are restricted." }),
+        summary: `blocked system tiddler ${title}`,
+        discoveredTitles: []
+      };
+    }
+    if (scopeSet && !scopeSet.has(title)) {
+      return {
+        output: JSON.stringify({ error: `Tiddler "${title}" is outside the active filter scope.` }),
+        summary: `out of scope: ${title}`,
         discoveredTitles: []
       };
     }
@@ -229,7 +314,7 @@ export class WikiToolExecutor {
         discoveredTitles: []
       };
     }
-    if (!isIndexableTiddler(tid, { allowSystem: true })) {
+    if (!isIndexableTiddler(tid, { allowSystem: false })) {
       return {
         output: JSON.stringify({
           title,
@@ -272,8 +357,25 @@ export class WikiToolExecutor {
     };
   }
 
-  private runGetConnections(args: Record<string, unknown>): ToolExecutionOutcome {
+  private runGetConnections(
+    args: Record<string, unknown>,
+    scopeSet?: Set<string>
+  ): ToolExecutionOutcome {
     const title = String(args.title || "").trim();
+    if (title.startsWith("$:/")) {
+      return {
+        output: JSON.stringify({ error: "System tiddlers ($:/) are restricted." }),
+        summary: `blocked system tiddler ${title}`,
+        discoveredTitles: []
+      };
+    }
+    if (scopeSet && !scopeSet.has(title)) {
+      return {
+        output: JSON.stringify({ error: `Tiddler "${title}" is outside the active filter scope.` }),
+        summary: `out of scope: ${title}`,
+        discoveredTitles: []
+      };
+    }
     const tid = this.wiki.getTiddler(title);
     if (!tid) {
       return {
@@ -282,13 +384,14 @@ export class WikiToolExecutor {
         discoveredTitles: []
       };
     }
-    const links = (this.wiki.getTiddlerLinks?.(title) ?? []).slice(0, 30);
-    const backlinks = (this.wiki.getTiddlerBacklinks?.(title) ?? []).slice(0, 30);
+    const isAllowed = (t: string) => !t.startsWith("$:/") && (!scopeSet || scopeSet.has(t));
+    const links = (this.wiki.getTiddlerLinks?.(title) ?? []).filter(isAllowed).slice(0, 30);
+    const backlinks = (this.wiki.getTiddlerBacklinks?.(title) ?? []).filter(isAllowed).slice(0, 30);
     const tags = extractTags(tid);
     const sharedTagSiblings = new Set<string>();
     for (const tag of tags) {
       for (const s of this.wiki.getTiddlersWithTag?.(tag) ?? []) {
-        if (s !== title) sharedTagSiblings.add(s);
+        if (s !== title && isAllowed(s)) sharedTagSiblings.add(s);
         if (sharedTagSiblings.size >= 25) break;
       }
     }

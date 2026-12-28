@@ -58,9 +58,9 @@ export class AgenticAskOrchestrator implements AskOrchestrator {
     const t0 = Date.now();
     const seed = await this.retrieval.retrieveForAsk(req.question, {
       filter: req.filter,
-      topK: Math.min(budget.topK, 6),
-      maxCharsPerNote: Math.min(budget.maxCharsPerNote ?? 4000, 2600),
-      maxTotalChars: Math.min(budget.maxTotalChars, 14000)
+      topK: budget.topK,
+      maxCharsPerNote: budget.maxCharsPerNote ?? 4000,
+      maxTotalChars: budget.maxTotalChars
     });
     for (const n of seed.notes) discoveredTitles.add(n.title);
 
@@ -111,7 +111,7 @@ export class AgenticAskOrchestrator implements AskOrchestrator {
 
         for (const call of res.toolCalls) {
           const callStart = Date.now();
-          const outcome = await this.toolExecutor.execute(call.name, call.argumentsJson);
+          const outcome = await this.toolExecutor.execute(call.name, call.argumentsJson, req.filter);
           for (const title of outcome.discoveredTitles) discoveredTitles.add(title);
 
           const stepInfo: ToolTraceStep = {

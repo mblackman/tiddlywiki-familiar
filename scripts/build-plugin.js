@@ -28,7 +28,7 @@ for (const entry of twFiles.tiddlers) {
     tiddlers[entry.fields.title] = { ...entry.fields, text };
 }
 
-const pluginBody = JSON.stringify({ tiddlers }, null, 2);
+const pluginBody = JSON.stringify({ tiddlers });
 
 // Write as a TiddlyWiki .tid file: field headers + blank line + JSON body.
 // This format can be dragged into any TiddlyWiki to install the plugin.

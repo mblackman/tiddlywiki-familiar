@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ChatStreamController } from "../../src/chat/controller";
 import { ChatTranscriptManager } from "../../src/chat/transcript";
 import { NoteCommandRunner, loadingStateTitle, summaryErrorTitle } from "../../src/commands/noteCommands";
-import { SimpleRetrievalEngine } from "../../src/retrieval/simpleEngine";
+import { Bm25WorkerEngine } from "../../src/retrieval/workerClient";
 import type { CompletionResult, LLMProvider } from "../../src/types/provider";
 import type { AskOrchestrator, AskResult } from "../../src/types/retrieval";
 import { createMockTw } from "./helpers/mockWiki";
@@ -100,7 +100,7 @@ describe("NoteCommandRunner", () => {
     const runner = new NoteCommandRunner({
       tw,
       getProvider: () => provider,
-      retrieval: new SimpleRetrievalEngine(tw.wiki),
+      retrieval: new Bm25WorkerEngine(tw.wiki, { disableWorker: true }),
       getRelatedCount: () => 5
     });
 
@@ -128,7 +128,7 @@ describe("NoteCommandRunner", () => {
     const runner = new NoteCommandRunner({
       tw,
       getProvider: () => ({}) as LLMProvider,
-      retrieval: new SimpleRetrievalEngine(tw.wiki),
+      retrieval: new Bm25WorkerEngine(tw.wiki, { disableWorker: true }),
       getRelatedCount: () => 5
     });
 

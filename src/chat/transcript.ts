@@ -77,6 +77,10 @@ export function migrateLegacyChatTurns(tw: TwGlobal): number {
   return migrated;
 }
 
+export function generateChatId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export class ChatTranscriptManager {
   private readonly tw: TwGlobal;
   private readonly onAssistantTurnSaved?: (note: string) => void;
@@ -92,7 +96,10 @@ export class ChatTranscriptManager {
   }
 
   turnPrefixFor(note: string | null): string {
-    return note ? `${SAVED_CHAT_PREFIX}${note}/turn/` : CHAT_PREFIX;
+    if (!note) return CHAT_PREFIX;
+    const tid = this.tw.wiki.getTiddler(note);
+    const chatId = String(tid?.fields["chat-id"] || "").trim();
+    return `${SAVED_CHAT_PREFIX}${chatId || note}/turn/`;
   }
 
   turnTitles(prefix: string): string[] {
@@ -180,10 +187,11 @@ export class ChatTranscriptManager {
       }
     }
     const noteTitle = chatNoteTitleFor(this.tw, firstQuestion);
+    const chatId = generateChatId();
     this.tw.wiki.addTiddler(
       new this.tw.Tiddler(
         this.tw.wiki.getCreationFields(),
-        { title: noteTitle, tags: [CHAT_TAG], text: "" },
+        { title: noteTitle, tags: [CHAT_TAG], "chat-id": chatId, text: "" },
         this.tw.wiki.getModificationFields()
       )
     );
@@ -212,10 +220,11 @@ export class ChatTranscriptManager {
     let title = sanitizeTitle(proposedTitle);
     if (!title) title = expandTitleTemplate(this.tw, template);
     title = uniqueTitle(this.tw, title);
+    const chatId = generateChatId();
     this.tw.wiki.addTiddler(
       new this.tw.Tiddler(
         this.tw.wiki.getCreationFields(),
-        { title, tags: [CHAT_TAG], text: "" },
+        { title, tags: [CHAT_TAG], "chat-id": chatId, text: "" },
         this.tw.wiki.getModificationFields()
       )
     );

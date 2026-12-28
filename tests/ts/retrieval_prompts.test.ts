@@ -3,10 +3,11 @@ import { extractCitations, linkifyKnownTitles, sanitizeWikitextOutput } from "..
 import { normalizeTasksWikitext, parseTagSuggestions } from "../../src/prompts/commands";
 import { ASK_SYSTEM_PROMPT } from "../../src/prompts/wikitext";
 import { isIndexableMimeType, isIndexableTiddler } from "../../src/retrieval/mimeFilter";
-import { SimpleRetrievalEngine, tokenize } from "../../src/retrieval/simpleEngine";
+import { tokenizeBm25 } from "../../src/retrieval/bm25f";
+import { Bm25WorkerEngine } from "../../src/retrieval/workerClient";
 import { createMockTw } from "./helpers/mockWiki";
 
-describe("MIME filter & SimpleRetrievalEngine", () => {
+describe("MIME filter & Bm25WorkerEngine", () => {
   it("excludes base64 images, PDFs, JSON, and drafts from indexing", () => {
     expect(isIndexableMimeType(undefined)).toBe(true);
     expect(isIndexableMimeType("text/vnd.tiddlywiki")).toBe(true);
@@ -26,7 +27,7 @@ describe("MIME filter & SimpleRetrievalEngine", () => {
   });
 
   it("preserves 2-char tokens (AI, Go, S3) and normalizes scores to 0..1", async () => {
-    expect(tokenize("AI Go S3 IP DB UI")).toEqual(["ai", "go", "s3", "ip", "db", "ui"]);
+    expect(tokenizeBm25("AI Go S3 IP DB UI")).toEqual(["ai", "go", "s3", "ip", "db", "ui"]);
 
     const { tw } = createMockTw([
       { title: "S3 Backup", text: "Uses Go and S3 for backups.", tags: ["Homelab"] },
@@ -34,22 +35,27 @@ describe("MIME filter & SimpleRetrievalEngine", () => {
       { title: "Cooking", text: "Sourdough hydration 75%.", tags: ["Baking"] }
     ]);
 
-    const engine = new SimpleRetrievalEngine(tw.wiki);
+    const engine = new Bm25WorkerEngine(tw.wiki, { disableWorker: true });
+    expect(engine.isInitialized).toBe(false);
     const res = await engine.search("S3 Go");
+    expect(engine.isInitialized).toBe(true);
     expect(res.results.map((r) => r.title)).toEqual(["S3 Backup"]);
     expect(res.results[0]!.score).toBeGreaterThan(0);
     expect(res.results[0]!.score).toBeLessThanOrEqual(1);
   });
 
-  it("computes related notes excluding self and prioritizing shared links/tags", async () => {
+  it("computes related notes excluding self and prioritizing unlinked shared-tag neighbors", async () => {
     const { tw } = createMockTw([
-      { title: "Bread", text: "See [[Starter]] for feeding.", tags: ["Baking"] },
+      { title: "Bread", text: "See [[Starter]] for feeding flour.", tags: ["Baking"] },
       { title: "Starter", text: "Feed flour and water.", tags: ["Baking"] },
+      { title: "Brioche", text: "Enriched flour dough.", tags: ["Baking"] },
       { title: "Server", text: "Linux kernel tuning.", tags: ["Ops"] }
     ]);
-    const engine = new SimpleRetrievalEngine(tw.wiki);
+    const engine = new Bm25WorkerEngine(tw.wiki, { disableWorker: true });
     const res = await engine.related("Bread", 5);
-    expect(res.results.map((r) => r.title)).toEqual(["Starter"]);
+    // Unlinked neighbor "Brioche" ranks ahead of already-linked "Starter".
+    expect(res.results[0]?.title).toBe("Brioche");
+    expect(res.results.map((r) => r.title)).not.toContain("Bread");
   });
 });
 

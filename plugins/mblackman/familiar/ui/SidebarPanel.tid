@@ -44,6 +44,10 @@
 <span class="fam-chat-bound">Saving to <$link to={{$:/state/familiar/chat-note}}><$text text={{$:/state/familiar/chat-note}}/></$link></span>
 </$reveal>
 <span class="fam-chat-head-spacer"></span>
+<$button class="fam-preset" tooltip="Open Wiki Health (local orphan notes, fragmented tags, and orphan chat turns)">
+<$action-sendmessage $message="tm-familiar-open-health"/>
+Health
+</$button>
 <$button class="fam-preset" tooltip="Start a fresh chat saved to a note from the first turn">
 <$action-setfield $tiddler="$:/state/familiar/new-note-open" text={{{ [{$:/state/familiar/new-note-open}match[yes]then[no]else[yes]] }}}/>
 <$list filter="[{$:/state/familiar/new-note-open}!match[yes]]" variable="ignore-opening">
@@ -101,17 +105,36 @@ Create
 <div class="fam-search-results">
 <$list filter="[prefix[$:/temp/familiar/search/result/]sort[title]]">
 <div class="fam-result">
-<div class="fam-result-head"><$link to={{!!caption}}><$view field="caption"/></$link><span class="fam-result-score"><$view field="score"/>%</span></div>
+<div class="fam-result-head">
+<$link to={{!!caption}}><$view field="caption"/></$link>
+<span class="fam-field-badges">
+<$list filter="[all[current]get[matched-fields]enlist-input[]]" variable="mfield">
+<span class={{{ [<mfield>match[semantic]then[fam-field-badge fam-field-badge-semantic]else[fam-field-badge]] }}}><$text text=<<mfield>>/></span>
+</$list>
+</span>
+</div>
 <div class="fam-result-snippet"><$view field="snippet"/></div>
 </div>
 </$list>
 </div>
+<$list filter="[prefix[$:/temp/familiar/search/result/]limit[1]]" variable="ignore-has-results">
+<div class="fam-search-actions">
+<$button class="fam-preset" tooltip="Open matching notes in the story river">
+<$action-sendmessage $message="tm-familiar-open-search-results"/>
+Open matches in Story
+</$button>
+<$button class="fam-preset" tooltip="Continue in TiddlyWiki Advanced Search">
+<$action-sendmessage $message="tm-familiar-open-advanced-search"/>
+AdvancedSearch
+</$button>
+</div>
+</$list>
 <$reveal state="$:/state/familiar/search-results" type="nomatch" text="" tag="div">
 <div class="fam-search-note">{{$:/state/familiar/search-results}}</div>
 </$reveal>
 <$reveal state="$:/state/familiar/searching" type="nomatch" text="yes" tag="div">
 <$reveal state="$:/state/familiar/search-results" type="match" text="" tag="div">
-<$list filter="[prefix[$:/temp/familiar/search/result/]limit[1]]" variable="ignore" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.75 4.75 1.41-1.41-4.75-4.75A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg><br/>Search your notes</div>"""></$list>
+<$list filter="[prefix[$:/temp/familiar/search/result/]limit[1]]" variable="ignore" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.75 4.75 1.41-1.41-4.75-4.75A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg><br/>Search your notes</div>"""> </$list>
 </$reveal>
 </$reveal>
 </div>
@@ -128,7 +151,7 @@ Create
 </$reveal>
 <$reveal state="$:/state/familiar/chat-note" type="nomatch" text="" tag="div">
 <div class="fam-chat">
-<$transclude $variable="fam-transcript" prefix={{{ [[$:/familiar/chat/]addsuffix{$:/state/familiar/chat-note}addsuffix[/turn/]] }}}/>
+<$transclude $variable="fam-transcript" prefix={{{ [{$:/state/familiar/chat-note}get[chat-id]!is[blank]else{$:/state/familiar/chat-note}addprefix[$:/familiar/chat/]addsuffix[/turn/]] }}}/>
 </div>
 </$reveal>
 
@@ -185,12 +208,13 @@ Search
 everything
 </$button>
 <$button class="fam-preset" tooltip="Only the note currently open in the story">
-<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [{$:/HistoryList!!current-tiddler}format:titlelist[]] }}}/>
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [{$:/HistoryList!!current-tiddler}!is[blank]else[list[$:/StoryList]first[]]format:titlelist[]] }}}/>
 this note
 </$button>
 <$button class="fam-preset" tooltip="Notes sharing the open note's first tag">
-<$let lb="[tag[" rb="]]">
-<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [{$:/HistoryList!!current-tiddler}get[tags]enlist-input[]first[]addprefix<lb>addsuffix<rb>] }}}/>
+<$let lb="[tag[" rb="]]"
+      activeNote={{{ [{$:/HistoryList!!current-tiddler}!is[blank]] ~[list[$:/StoryList]first[]] }}}>
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [<activeNote>get[tags]enlist-input[]first[]addprefix<lb>addsuffix<rb>] }}}/>
 </$let>
 its tag
 </$button>
@@ -202,6 +226,16 @@ NL -> filter
 <$action-sendmessage $message="tm-familiar-synthesize"/>
 Synthesize
 </$button>
+<$list filter="[{$:/temp/volatile/familiar/filter}!is[blank]]" variable="ignore-has-filter">
+<$button class="fam-preset" tooltip="Open this filter in TiddlyWiki Advanced Search">
+<$action-sendmessage $message="tm-familiar-open-advanced-search"/>
+AdvancedSearch
+</$button>
+<$button class="fam-preset" tooltip="Open notes matching this filter in the story river">
+<$action-sendmessage $message="tm-familiar-open-search-results"/>
+Open matches
+</$button>
+</$list>
 </div>
 <$reveal state="$:/temp/familiar/nl-filter-status" type="nomatch" text="" tag="div">
 <div class="fam-help"><$text text={{$:/temp/familiar/nl-filter-status}}/></div>

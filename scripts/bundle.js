@@ -24,6 +24,7 @@ async function main() {
   await esbuild.build({
     entryPoints: [path.join(root, "src", "startup.ts")],
     bundle: true,
+    minify: true,
     format: "cjs",
     platform: "browser",
     target: "es2020",

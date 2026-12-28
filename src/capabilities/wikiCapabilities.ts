@@ -1,9 +1,14 @@
 import type { LLMProvider } from "../types/provider";
 import type { RetrievalEngine } from "../types/retrieval";
 import type { TwGlobal } from "../types/tw";
-import { extractCitations } from "../prompts/citations";
+import {
+  PROTECTED_WIKITEXT_SPAN_RE,
+  extractCitations,
+  sanitizeWikitextOutput
+} from "../prompts/citations";
+import { detectFilterError } from "../ask/wikiTools";
 import { extractTags, isIndexableTiddler } from "../retrieval/mimeFilter";
-import { sanitizeTitle, uniqueTitle } from "../chat/transcript";
+import { CHAT_TAG, SAVED_CHAT_PREFIX, sanitizeTitle, uniqueTitle } from "../chat/transcript";
 
 export interface NlFilterResult {
   filter: string;
@@ -20,6 +25,22 @@ export interface UnlinkedMention {
 export interface GraphAuditReport {
   orphans: string[];
   fragmentedTags: Array<{ canonical: string; variants: string[] }>;
+}
+
+export interface WikiHealthReport {
+  orphans: Array<{ title: string; suggestions: string[] }>;
+  fragmentedTags: Array<{ canonical: string; variants: Array<{ tag: string; count: number }> }>;
+  orphanChatTurns: string[];
+}
+
+function isProtectedSpan(seg: string): boolean {
+  return (
+    seg.startsWith("`") ||
+    seg.startsWith("[[") ||
+    seg.startsWith("http://") ||
+    seg.startsWith("https://") ||
+    seg.startsWith("<")
+  );
 }
 
 function escapeRegExp(s: string): string {
@@ -88,9 +109,16 @@ export class WikiCapabilities {
       } else {
         try {
           matches = this.tw.wiki.filterTiddlers(filter);
-          lastErr = undefined;
-          if (matches.length > 0 || attempt === 1) break;
+          const filterErr = detectFilterError(matches);
+          if (filterErr) {
+            matches = [];
+            lastErr = filterErr;
+          } else {
+            lastErr = undefined;
+            if (matches.length > 0 || attempt === 1) break;
+          }
         } catch (err) {
+          matches = [];
           lastErr = err instanceof Error ? err.message : String(err);
         }
       }
@@ -161,7 +189,7 @@ export class WikiCapabilities {
       signal
     );
 
-    const body = res.text.trim();
+    const body = sanitizeWikitextOutput(res.text.trim());
     const sources = extractCitations(body, includedTitles);
     const dateStamp = this.tw.utils.formatDateString(new Date(), "YYYY-0MM-0DD");
     const baseTitle = sanitizeTitle(topic ? `Synthesis: ${topic}` : `Synthesis (${dateStamp})`);
@@ -235,7 +263,7 @@ export class WikiCapabilities {
         }
       }
     }
-    const text = String(parsed?.text || roughInput).trim();
+    const text = sanitizeWikitextOutput(String(parsed?.text || roughInput).trim());
 
     this.tw.wiki.addTiddler(
       new this.tw.Tiddler(
@@ -259,9 +287,13 @@ export class WikiCapabilities {
     const text = String(tid.fields.text || "");
     if (!text.trim()) return [];
 
-    // Strip existing [[...]] links so already-linked titles are never suggested again.
+    // Strip protected spans (code blocks, inline code, existing links, URLs, widgets, macros)
+    // so we never suggest or corrupt syntax inside them.
     const alreadyLinked = new Set(this.tw.wiki.getTiddlerLinks?.(title) ?? []);
-    const stripped = text.replace(/\[\[[^\]]+\]\]/g, " ");
+    const stripped = text
+      .split(PROTECTED_WIKITEXT_SPAN_RE)
+      .map((seg) => (isProtectedSpan(seg) ? " " : seg))
+      .join(" ");
 
     const allTitles = this.tw.wiki
       .filterTiddlers("[!is[system]!has[draft.of]]")
@@ -285,13 +317,12 @@ export class WikiCapabilities {
     const tid = this.tw.wiki.getTiddler(title);
     if (!tid || !targetTitle || title === targetTitle) return false;
     const text = String(tid.fields.text || "");
-    // Avoid modifying text inside existing [[...]] links by splitting on link spans.
-    const parts = text.split(/(\[\[[^\]]+\]\])/g);
+    const parts = text.split(PROTECTED_WIKITEXT_SPAN_RE);
     const rx = new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(targetTitle)}(?![A-Za-z0-9_])`, "i");
     let replaced = false;
     const updated = parts
       .map((part) => {
-        if (replaced || part.startsWith("[[")) return part;
+        if (replaced || isProtectedSpan(part)) return part;
         const m = rx.exec(part);
         if (!m || !m[0]) return part;
         replaced = true;
@@ -346,5 +377,114 @@ export class WikiCapabilities {
     }
 
     return { orphans, fragmentedTags };
+  }
+
+  findOrphanChatTurns(): string[] {
+    const activeKeys = new Set<string>();
+    for (const title of this.tw.wiki.filterTiddlers(`[tag[${CHAT_TAG}]!is[system]!has[draft.of]]`)) {
+      activeKeys.add(title);
+      const tid = this.tw.wiki.getTiddler(title);
+      const chatId = String(tid?.fields["chat-id"] || "").trim();
+      if (chatId) activeKeys.add(chatId);
+    }
+
+    const allTurns = this.tw.wiki.filterTiddlers(`[prefix[${SAVED_CHAT_PREFIX}]]`);
+    const orphans: string[] = [];
+    for (const turnTitle of allTurns) {
+      const rest = turnTitle.slice(SAVED_CHAT_PREFIX.length);
+      const idx = rest.lastIndexOf("/turn/");
+      if (idx <= 0) continue;
+      const parentKey = rest.slice(0, idx);
+      if (!activeKeys.has(parentKey)) {
+        orphans.push(turnTitle);
+      }
+    }
+    return orphans;
+  }
+
+  cleanupOrphanChatTurns(): number {
+    const orphans = this.findOrphanChatTurns();
+    for (const title of orphans) {
+      this.tw.wiki.deleteTiddler(title);
+    }
+    return orphans.length;
+  }
+
+  async auditGraphWithSuggestions(limit = 30): Promise<WikiHealthReport> {
+    const base = this.auditGraph(limit);
+    const orphans: Array<{ title: string; suggestions: string[] }> = [];
+    for (const title of base.orphans) {
+      let suggestions: string[] = [];
+      try {
+        const rel = await this.retrieval.related(title, 3);
+        suggestions = rel.results.map((r) => r.title);
+      } catch {
+        suggestions = [];
+      }
+      orphans.push({ title, suggestions });
+    }
+
+    const fragmentedTags = base.fragmentedTags.map((group) => ({
+      canonical: group.canonical,
+      variants: group.variants.map((tag) => ({
+        tag,
+        count: (this.tw.wiki.getTiddlersWithTag?.(tag) ?? []).filter((t) => !t.startsWith("$:/")).length
+      }))
+    }));
+
+    const orphanChatTurns = this.findOrphanChatTurns();
+    return { orphans, fragmentedTags, orphanChatTurns };
+  }
+
+  mergeTag(keepTag: string, variants: string[]): number {
+    const target = keepTag.trim();
+    if (!target) return 0;
+    const toReplace = variants.filter((v) => v && v !== target);
+    if (toReplace.length === 0) return 0;
+
+    let updatedCount = 0;
+    const seen = new Set<string>();
+    for (const oldTag of toReplace) {
+      const tagged = this.tw.wiki.getTiddlersWithTag?.(oldTag) ?? [];
+      for (const title of tagged) {
+        if (title.startsWith("$:/") || seen.has(title)) continue;
+        const tid = this.tw.wiki.getTiddler(title);
+        if (!tid) continue;
+        seen.add(title);
+        const currentTags = extractTags(tid);
+        const nextTags = currentTags.filter((t) => !toReplace.includes(t));
+        if (!nextTags.includes(target)) nextTags.push(target);
+        this.tw.wiki.addTiddler(
+          new this.tw.Tiddler(tid, { tags: nextTags }, this.tw.wiki.getModificationFields())
+        );
+        updatedCount++;
+      }
+    }
+    return updatedCount;
+  }
+
+  linkOrphanToNeighbor(orphanTitle: string, neighborTitle: string): boolean {
+    if (!orphanTitle || !neighborTitle || orphanTitle === neighborTitle) return false;
+    if (this.applyAutoLink(orphanTitle, neighborTitle)) return true;
+
+    const tid = this.tw.wiki.getTiddler(orphanTitle);
+    if (!tid) return false;
+    const existing = String(tid.fields.text || "");
+    const link = `[[${neighborTitle}]]`;
+    if (existing.includes(link)) return false;
+
+    const trimmedEnd = existing.trimEnd();
+    let updated: string;
+    if (/(?:^|\n)Related:[^\n]*$/i.test(trimmedEnd)) {
+      updated = `${trimmedEnd}, ${link}`;
+    } else if (!trimmedEnd) {
+      updated = `Related: ${link}`;
+    } else {
+      updated = `${trimmedEnd}\n\nRelated: ${link}`;
+    }
+    this.tw.wiki.addTiddler(
+      new this.tw.Tiddler(tid, { text: updated }, this.tw.wiki.getModificationFields())
+    );
+    return true;
   }
 }

@@ -1109,3 +1109,174 @@
 @keyframes fam-spin {
   to { transform: rotate(360deg); }
 }
+
+/* --- Inline AI Summary Banner (ViewTemplate) --- */
+
+.fam-summary-banner {
+  margin-block: 0.5rem 0.9rem;
+}
+
+.fam-summary-box {
+  background: var(--suite-surface-card);
+  border: 1px solid var(--suite-border-subtle);
+  border-inline-start: 3px solid var(--suite-accent);
+  border-radius: var(--suite-radius-md);
+  padding: 0.75rem 0.9rem;
+}
+
+/* --- Search Matched-Field Badges & Handoff Actions --- */
+
+.fam-field-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+.fam-field-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.42rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  border-radius: var(--suite-radius-pill);
+  background: var(--suite-surface-subtle);
+  color: var(--suite-fg-secondary);
+  border: 1px solid var(--suite-border-subtle);
+}
+
+.fam-field-badge-semantic {
+  background: color-mix(in oklab, var(--suite-accent) 14%, var(--suite-surface-primary));
+  color: var(--suite-accent);
+  border-color: color-mix(in oklab, var(--suite-accent) 32%, transparent);
+}
+
+.fam-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.6rem;
+  border-top: 1px solid var(--suite-border-subtle);
+}
+
+/* --- Wiki Health (Local Graph Gardening) --- */
+
+.fam-health {
+  container: suite-view / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding-block: 0.25rem;
+}
+
+.fam-health-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.fam-health-title {
+  margin: 0 0 0.25rem 0;
+}
+
+.fam-health-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.fam-health-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.fam-health-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--suite-radius-md);
+  background: var(--suite-surface-card);
+  border: 1px solid var(--suite-border-subtle);
+}
+
+.fam-health-stat-num {
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--suite-fg-primary);
+}
+
+.fam-health-stat-label {
+  font-size: 0.8rem;
+  color: var(--suite-fg-muted);
+}
+
+.fam-health-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--suite-radius-md);
+  background: var(--suite-surface-card);
+  border: 1px solid var(--suite-border-subtle);
+}
+
+.fam-health-section h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--suite-fg-primary);
+}
+
+.fam-health-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--suite-radius-sm);
+  background: var(--suite-surface-primary);
+  border: 1px solid var(--suite-border-subtle);
+}
+
+.fam-health-row-main {
+  font-weight: 500;
+  min-width: 10rem;
+}
+
+.fam-health-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.fam-health-tag-summary {
+  font-variant-numeric: tabular-nums;
+  color: var(--suite-fg-primary);
+}
+
+.fam-health-clean {
+  margin: 0.25rem 0 0 0;
+  font-size: 0.88rem;
+  color: var(--suite-status-success-fg);
+}
+
+@container suite-view (max-width: 520px) {
+  .fam-health-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .fam-health-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
