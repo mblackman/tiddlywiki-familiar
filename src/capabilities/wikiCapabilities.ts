@@ -146,8 +146,12 @@ export class WikiCapabilities {
     signal?: AbortSignal
   ): Promise<{ title: string; sources: string[] }> {
     const expr = filter.trim() || "[!is[system]!has[draft.of]]";
-    const titles = this.tw.wiki
-      .filterTiddlers(expr)
+    const rawMatched = this.tw.wiki.filterTiddlers(expr);
+    const filterErr = detectFilterError(rawMatched);
+    if (filterErr) {
+      throw new Error(filterErr);
+    }
+    const titles = rawMatched
       .filter((t) => isIndexableTiddler(this.tw.wiki.getTiddler(t), { allowSystem: false }))
       .slice(0, 20);
 

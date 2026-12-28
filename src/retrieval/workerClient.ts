@@ -8,6 +8,7 @@ import type {
 import type { TwTiddler, TwWiki } from "../types/tw";
 import { Bm25FIndex, type Bm25Document, type Bm25Hit } from "./bm25f";
 import { extractTags, isIndexableTiddler } from "./mimeFilter";
+import { detectFilterError } from "../ask/wikiTools";
 
 declare const __FAMILIAR_WORKER_SOURCE__: string | undefined;
 
@@ -240,7 +241,13 @@ export class Bm25WorkerEngine implements RetrievalEngine {
   private resolveAllowedTitles(filter?: string): string[] | undefined {
     const trimmed = (filter || "").trim();
     if (!trimmed) return undefined;
-    const matched = this.wiki.filterTiddlers(trimmed);
+    let matched: string[] = [];
+    try {
+      matched = this.wiki.filterTiddlers(trimmed);
+    } catch {
+      return [];
+    }
+    if (detectFilterError(matched)) return [];
     const out: string[] = [];
     for (const title of matched) {
       const tid = this.wiki.getTiddler(title);

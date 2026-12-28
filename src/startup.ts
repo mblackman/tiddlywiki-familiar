@@ -12,6 +12,8 @@ import { Int8VectorStore } from "./embeddings/vectorStore";
 import { Bm25WorkerEngine } from "./retrieval/workerClient";
 import { HybridRetrievalEngine } from "./retrieval/hybridEngine";
 import { AgenticAskOrchestrator } from "./ask/agenticOrchestrator";
+import { detectFilterError } from "./ask/wikiTools";
+import { isIndexableTiddler } from "./retrieval/mimeFilter";
 import {
   CHAT_PREFIX,
   ChatTranscriptManager,
@@ -308,8 +310,65 @@ export function startup(): void {
         });
     };
 
-    // Debounced as-you-type local search when in Search mode (zero LLM cost).
+    const syncFilterStatus = () => {
+      const expr = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      if (!expr) {
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/filter-status",
+            state: "all",
+            count: "0",
+            text: "All notes"
+          })
+        );
+        return;
+      }
+      try {
+        const matched = $tw.wiki.filterTiddlers(expr);
+        const filterErr = detectFilterError(matched);
+        if (filterErr) {
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: "$:/temp/familiar/filter-status",
+              state: "error",
+              count: "0",
+              text: filterErr
+            })
+          );
+          return;
+        }
+        const validNotes = matched.filter(
+          (t) => !t.startsWith("$:/") && isIndexableTiddler($tw.wiki.getTiddler(t), { allowSystem: false })
+        );
+        const n = validNotes.length;
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/filter-status",
+            state: n > 0 ? "ok" : "empty",
+            count: String(n),
+            text: n === 1 ? "1 note" : `${n} notes`
+          })
+        );
+      } catch (err) {
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/filter-status",
+            state: "error",
+            count: "0",
+            text: err instanceof Error ? err.message : String(err)
+          })
+        );
+      }
+    };
+
+    syncFilterStatus();
+
+    // Debounced as-you-type local search when in Search mode (zero LLM cost),
+    // plus live filter validation & match count whenever the filter changes.
     $tw.wiki.addEventListener("change", (changes) => {
+      if (changes["$:/temp/volatile/familiar/filter"]) {
+        syncFilterStatus();
+      }
       if (!changes["$:/temp/volatile/familiar/question"] && !changes["$:/temp/volatile/familiar/filter"]) {
         return;
       }
@@ -576,21 +635,36 @@ export function startup(): void {
       }
     });
 
-    $tw.rootWidget.addEventListener("tm-familiar-nl-filter", () => {
-      const desc = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
-      if (!desc) return;
-      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/familiar/nl-filter-status", text: "Translating filter..." }));
+    const triggerNlFilter = () => {
+      const filterBox = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      const composerBox = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      // Prefer plain-English text typed directly in the filter box; fall back to the bottom composer.
+      const desc =
+        filterBox && !filterBox.startsWith("[")
+          ? filterBox
+          : composerBox || filterBox;
+      if (!desc) {
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/nl-filter-status",
+            text: "Describe which notes to match in the filter box first (e.g. 'notes tagged Baking')."
+          })
+        );
+        return;
+      }
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/familiar/nl-filter-status", text: "Translating into TW5 filter..." }));
       void capabilities
         .nlToFilter(desc)
         .then((res) => {
-          if (res.filter) {
+          if (res.filter && !res.error) {
             $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/volatile/familiar/filter", text: res.filter }));
             $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/filter-open", text: "yes" }));
+            syncFilterStatus();
           }
           $tw.wiki.addTiddler(
             new $tw.Tiddler({
               title: "$:/temp/familiar/nl-filter-status",
-              text: res.error ? `Filter error: ${res.error}` : `Matched ${res.matchCount} note(s)`
+              text: res.error ? res.error : `Applied filter (${res.matchCount} match${res.matchCount === 1 ? "" : "es"})`
             })
           );
         })
@@ -602,11 +676,26 @@ export function startup(): void {
             })
           );
         });
+    };
+
+    $tw.rootWidget.addEventListener("tm-familiar-nl-filter", triggerNlFilter);
+
+    $tw.rootWidget.addEventListener("tm-familiar-filter-enter", () => {
+      const expr = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      if (expr && !expr.startsWith("[") && !$tw.wiki.tiddlerExists(expr)) {
+        triggerNlFilter();
+        return;
+      }
+      syncFilterStatus();
+      if (($tw.wiki.getTiddlerText("$:/state/familiar/mode") || "") === "search") {
+        executeSearch(false);
+      }
     });
 
     $tw.rootWidget.addEventListener("tm-familiar-synthesize", () => {
       const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
       const topic = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/mode", text: "ask" }));
       $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/asking", text: "yes" }));
       void capabilities
         .synthesizeFilter(filter, topic || undefined)
@@ -618,6 +707,22 @@ export function startup(): void {
           $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/asking", text: "no" }));
           $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/answer", text: `//${formatAskError(err)}//` }));
         });
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-open-filter-matches", () => {
+      const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      if (!filter) return;
+      try {
+        const matched = $tw.wiki.filterTiddlers(filter);
+        if (detectFilterError(matched)) return;
+        const titles = matched.filter((t) => !t.startsWith("$:/")).slice(0, 15);
+        for (const title of titles) {
+          $tw.wiki.addToStory?.(title);
+        }
+        if (titles[0]) $tw.wiki.addToHistory?.(titles[0]);
+      } catch {
+        // ignore invalid filter
+      }
     });
 
     $tw.rootWidget.addEventListener("tm-familiar-search", () => {

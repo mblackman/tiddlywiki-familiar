@@ -9,6 +9,7 @@ import type { TwWiki } from "../types/tw";
 import { DirectEmbedClient, type EmbeddingConfig } from "../embeddings/embedClient";
 import { Int8VectorStore, contentHashHex } from "../embeddings/vectorStore";
 import { extractTags, isIndexableTiddler } from "./mimeFilter";
+import { detectFilterError } from "../ask/wikiTools";
 import { buildContextualChunkHeader, normalizeWikitext } from "./wikitextNormalizer";
 
 export interface VectorIndexProgress {
@@ -201,9 +202,11 @@ export class HybridRetrievalEngine implements RetrievalEngine {
         return { ...lexRes, results: lexRes.results.slice(0, limit) };
       }
 
-      const allowed = opts?.filter?.trim()
-        ? new Set(this.wiki.filterTiddlers(opts.filter.trim()))
-        : undefined;
+      let allowed: Set<string> | undefined;
+      if (opts?.filter?.trim()) {
+        const matched = this.wiki.filterTiddlers(opts.filter.trim());
+        allowed = detectFilterError(matched) ? new Set<string>() : new Set(matched);
+      }
       const vecHits = this.store.search(qVec, {
         limit: Math.max(limit * 2, 20),
         allowedTitles: allowed,
@@ -249,10 +252,12 @@ export class HybridRetrievalEngine implements RetrievalEngine {
     const searchRes = await this.search(query, { filter: opts?.filter, limit: topK });
     let hits = searchRes.results;
     if (hits.length === 0 && opts?.filter && opts.filter.trim()) {
-      const allowed = this.wiki
-        .filterTiddlers(opts.filter.trim())
-        .filter((t) => isIndexableTiddler(this.wiki.getTiddler(t), { allowSystem: true }))
-        .slice(0, topK);
+      const matched = this.wiki.filterTiddlers(opts.filter.trim());
+      const allowed = detectFilterError(matched)
+        ? []
+        : matched
+            .filter((t) => isIndexableTiddler(this.wiki.getTiddler(t), { allowSystem: true }))
+            .slice(0, topK);
       hits = allowed.map((title) => ({ title, score: 1, snippet: "" }));
     }
     const notes: RetrievedNote[] = [];

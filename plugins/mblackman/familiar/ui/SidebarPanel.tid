@@ -31,30 +31,35 @@
 
 <div class="fam-panel">
 
+<div class="fam-header">
 <div class="fam-brand">
 <span class="fam-brand-mark">{{$:/plugins/mblackman/familiar/icon}}</span>
 <span class="fam-brand-text">
 <span class="fam-brand-name">Familiar</span>
-<span class="fam-brand-tag">serverless wiki companion</span>
+<span class="fam-brand-tag">wiki companion</span>
 </span>
 </div>
-
-<div class="fam-chat-head">
-<$reveal state="$:/state/familiar/chat-note" type="nomatch" text="" tag="span">
-<span class="fam-chat-bound">Saving to <$link to={{$:/state/familiar/chat-note}}><$text text={{$:/state/familiar/chat-note}}/></$link></span>
-</$reveal>
-<span class="fam-chat-head-spacer"></span>
-<$button class="fam-preset" tooltip="Open Wiki Health (local orphan notes, fragmented tags, and orphan chat turns)">
+<div class="fam-header-actions">
+<$button class="fam-preset fam-header-btn" tooltip="Open Wiki Health (local orphan notes, fragmented tags, and orphan chat turns)">
 <$action-sendmessage $message="tm-familiar-open-health"/>
 Health
 </$button>
-<$button class="fam-preset" tooltip="Start a fresh chat saved to a note from the first turn">
+<$button class="fam-preset fam-header-btn" tooltip="Start a fresh chat saved to a note from the first turn">
 <$action-setfield $tiddler="$:/state/familiar/new-note-open" text={{{ [{$:/state/familiar/new-note-open}match[yes]then[no]else[yes]] }}}/>
 <$list filter="[{$:/state/familiar/new-note-open}!match[yes]]" variable="ignore-opening">
 <$action-sendmessage $message="tm-new-chat-title"/>
 </$list>
 New note
 </$button>
+</div>
+</div>
+
+<$list filter="[{$:/state/familiar/chat-note}!is[blank]] [prefix[$:/temp/familiar/chat/]limit[1]] +[limit[1]]" variable="ignore-chat-bar">
+<div class="fam-chat-head">
+<$reveal state="$:/state/familiar/chat-note" type="nomatch" text="" tag="span">
+<span class="fam-chat-bound">Saving to <$link to={{$:/state/familiar/chat-note}}><$text text={{$:/state/familiar/chat-note}}/></$link></span>
+</$reveal>
+<span class="fam-chat-head-spacer"></span>
 <$reveal state="$:/state/familiar/chat-note" type="match" text="" tag="span">
 <$list filter="[prefix[$:/temp/familiar/chat/]limit[1]]" variable="ignore-has-chat">
 <$button class="fam-preset" tooltip="Save this conversation as a note so it survives reload and keeps growing">
@@ -74,6 +79,7 @@ New chat
 </$button>
 </$reveal>
 </div>
+</$list>
 
 <$reveal state="$:/state/familiar/new-note-open" type="match" text="yes" tag="div">
 <div class="fam-newnote-row">
@@ -134,7 +140,7 @@ AdvancedSearch
 </$reveal>
 <$reveal state="$:/state/familiar/searching" type="nomatch" text="yes" tag="div">
 <$reveal state="$:/state/familiar/search-results" type="match" text="" tag="div">
-<$list filter="[prefix[$:/temp/familiar/search/result/]limit[1]]" variable="ignore" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.75 4.75 1.41-1.41-4.75-4.75A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg><br/>Search your notes</div>"""> </$list>
+<$list filter="[prefix[$:/temp/familiar/search/result/]limit[1]]" variable="ignore" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.75 4.75 1.41-1.41-4.75-4.75A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg><div class="fam-empty-title">Search your notes</div><div class="fam-empty-sub">Instant local search &middot; <code>alt-shift-F</code></div></div>"""> </$list>
 </$reveal>
 </$reveal>
 </div>
@@ -143,7 +149,7 @@ AdvancedSearch
 <$reveal state="$:/state/familiar/mode" type="nomatch" text="search" tag="div">
 
 <$reveal state="$:/state/familiar/chat-note" type="match" text="" tag="div">
-<$list filter="[prefix[$:/temp/familiar/chat/]limit[1]]" variable="ignore-has-chat" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg><br/>Ask anything about your notes</div>""">
+<$list filter="[prefix[$:/temp/familiar/chat/]limit[1]]" variable="ignore-has-chat" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg><div class="fam-empty-title">Ask anything about your notes</div><div class="fam-empty-sub">Searches locally first, cites matching tiddlers</div></div>""">
 <div class="fam-chat">
 <<fam-transcript "$:/temp/familiar/chat/">>
 </div>
@@ -188,55 +194,185 @@ AdvancedSearch
 
 <div class="fam-composer">
 
-<div class="fam-mode">
+<div class="fam-toolbar-row">
+<div class="fam-mode" role="group" aria-label="Familiar mode">
 <$button class={{{ [{$:/state/familiar/mode}!match[search]then[fam-mode-btn fam-mode-active]else[fam-mode-btn]] }}} tooltip="Chat: an AI answer synthesized from your notes">
 <$action-setfield $tiddler="$:/state/familiar/mode" text="ask"/>
 Ask
 </$button>
-<$button class={{{ [{$:/state/familiar/mode}match[search]then[fam-mode-btn fam-mode-active]else[fam-mode-btn]] }}} tooltip="Search: a ranked list of matching notes, no AI call">
+<$button class={{{ [{$:/state/familiar/mode}match[search]then[fam-mode-btn fam-mode-active]else[fam-mode-btn]] }}} tooltip="Search: instant local ranked search, no AI call">
 <$action-setfield $tiddler="$:/state/familiar/mode" text="search"/>
 Search
 </$button>
 </div>
 
-<$reveal state="$:/state/familiar/filter-open" type="match" text="yes" tag="div">
-<div class="fam-filter-row">
-<$edit-text tiddler="$:/temp/volatile/familiar/filter" tag="input" placeholder="[!is[system]]"/>
-<div class="fam-presets">
-<$button class="fam-preset" tooltip="Search every note (clears the filter)">
-<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=""/>
-everything
+<div class="fam-scope-trigger-wrap">
+<$let scopeBtnClass={{{ [{$:/temp/volatile/familiar/filter}!is[blank]then[fam-scope-trigger fam-scope-trigger-active]else[fam-scope-trigger]] }}}>
+<$button class=<<scopeBtnClass>> aria-expanded={{{ [{$:/state/familiar/filter-open}match[yes]then[true]else[false]] }}} tooltip="Limit which notes are searched or asked">
+<$action-setfield $tiddler="$:/state/familiar/filter-open" text={{{ [{$:/state/familiar/filter-open}match[yes]then[no]else[yes]] }}}/>
+<svg class="fam-icon fam-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/></svg>
+<span>
+<$list filter="[{$:/temp/volatile/familiar/filter}is[blank]]" variable="ignore-sc-all">Scope</$list>
+<$list filter="[{$:/temp/volatile/familiar/filter}!is[blank]]" variable="ignore-sc-set">
+<$list filter="[{$:/temp/familiar/filter-status!!state}match[error]]" variable="ignore-sc-err">Invalid</$list>
+<$list filter="[{$:/temp/familiar/filter-status!!state}!match[error]]" variable="ignore-sc-ok"><$text text={{$:/temp/familiar/filter-status}}/></$list>
+</$list>
+</span>
 </$button>
-<$button class="fam-preset" tooltip="Only the note currently open in the story">
-<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [{$:/HistoryList!!current-tiddler}!is[blank]else[list[$:/StoryList]first[]]format:titlelist[]] }}}/>
-this note
-</$button>
-<$button class="fam-preset" tooltip="Notes sharing the open note's first tag">
-<$let lb="[tag[" rb="]]"
-      activeNote={{{ [{$:/HistoryList!!current-tiddler}!is[blank]] ~[list[$:/StoryList]first[]] }}}>
-<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [<activeNote>get[tags]enlist-input[]first[]addprefix<lb>addsuffix<rb>] }}}/>
 </$let>
-its tag
+<$list filter="[{$:/temp/volatile/familiar/filter}!is[blank]]" variable="ignore-quick-clear">
+<$button class="tc-btn-invisible fam-scope-quick-clear" tooltip="Clear scope filter (search all notes)" aria-label="Clear scope filter">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=""/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+&times;
 </$button>
-<$button class="fam-preset" tooltip="Translate the text in the composer into a live-validated TW5 filter">
+</$list>
+</div>
+</div>
+
+<$reveal state="$:/state/familiar/filter-open" type="nomatch" text="yes" tag="div">
+<$list filter="[{$:/temp/volatile/familiar/filter}!is[blank]]" variable="ignore-active-scope">
+<div class="fam-scope-pill">
+<span class="fam-scope-pill-text">
+<$list filter="[{$:/temp/familiar/filter-status!!state}match[error]]" variable="ignore-pill-err">
+<span class="fam-filter-badge fam-filter-badge-err">Invalid filter</span>
+</$list>
+<code class="fam-scope-expr"><$text text={{$:/temp/volatile/familiar/filter}}/></code>
+</span>
+<$button class="tc-btn-invisible fam-btn-clear" tooltip="Clear scope filter (search all notes)" aria-label="Clear scope filter">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=""/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+&times;
+</$button>
+</div>
+</$list>
+</$reveal>
+
+<$reveal state="$:/state/familiar/filter-open" type="match" text="yes" tag="div">
+<div class="fam-filter-card">
+<div class="fam-filter-head">
+<span class="fam-filter-title">Filter scope</span>
+<$list filter="[{$:/temp/familiar/filter-status!!state}match[error]]" variable="ignore-fs-err">
+<span class="fam-filter-badge fam-filter-badge-err"><$text text={{$:/temp/familiar/filter-status}}/></span>
+</$list>
+<$list filter="[{$:/temp/familiar/filter-status!!state}match[ok]]" variable="ignore-fs-ok">
+<span class="fam-filter-badge fam-filter-badge-ok"><$text text={{$:/temp/familiar/filter-status}}/></span>
+</$list>
+<$list filter="[{$:/temp/familiar/filter-status!!state}match[empty]]" variable="ignore-fs-empty">
+<span class="fam-filter-badge fam-filter-badge-warn">0 notes</span>
+</$list>
+<$list filter="[{$:/temp/familiar/filter-status!!state}match[all]] [{$:/temp/familiar/filter-status!!state}is[blank]] +[limit[1]]" variable="ignore-fs-all">
+<span class="fam-filter-badge">All notes</span>
+</$list>
+</div>
+
+<div class="fam-presets">
+<$button class={{{ [{$:/temp/volatile/familiar/filter}is[blank]then[fam-preset fam-preset-active]else[fam-preset]] }}} tooltip="Search every note (clears the filter)">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=""/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+All notes
+</$button>
+<$let activeNote={{{ [{$:/HistoryList!!current-tiddler}!is[blank]!is[system]] ~[list[$:/StoryList]!is[system]first[]] }}}
+      lb="[tag[" rb="]]"
+      blPre="[[" blSuf="]backlinks[]!is[system]]">
+<$button class="fam-preset" tooltip="Limit scope to the current note open in the story">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [<activeNote>format:titlelist[]] }}}/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+Current note
+</$button>
+<$button class="fam-preset" tooltip="Limit scope to notes sharing the current note's first tag">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [<activeNote>get[tags]enlist-input[]first[]addprefix<lb>addsuffix<rb>] }}}/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text={{{ [<activeNote>get[tags]enlist-input[]first[]then[]else[Current note has no tags.]] }}}/>
+Current tag
+</$button>
+<$button class="fam-preset" tooltip="Limit scope to notes that link to the current note">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [<activeNote>!is[blank]addprefix<blPre>addsuffix<blSuf>] }}}/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+Backlinks
+</$button>
+</$let>
+<$let fOpen="[list[$:/StoryList]!is[system]]"
+      fToday="[days:modified[-1]!is[system]]"
+      fWeek="[days:modified[-7]!is[system]]"
+      fUntagged="[!is[system]!has[draft.of]untagged[]]">
+<$button class={{{ [{$:/temp/volatile/familiar/filter}match<fOpen>then[fam-preset fam-preset-active]else[fam-preset]] }}} tooltip="Limit scope to notes currently open in the story river">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=<<fOpen>>/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+Open notes
+</$button>
+<$button class={{{ [{$:/temp/volatile/familiar/filter}match<fToday>then[fam-preset fam-preset-active]else[fam-preset]] }}} tooltip="Limit scope to notes modified today">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=<<fToday>>/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+Today
+</$button>
+<$button class={{{ [{$:/temp/volatile/familiar/filter}match<fWeek>then[fam-preset fam-preset-active]else[fam-preset]] }}} tooltip="Limit scope to notes modified in the last 7 days">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=<<fWeek>>/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+Last 7 days
+</$button>
+<$button class={{{ [{$:/temp/volatile/familiar/filter}match<fUntagged>then[fam-preset fam-preset-active]else[fam-preset]] }}} tooltip="Limit scope to untagged notes">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=<<fUntagged>>/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+Untagged
+</$button>
+</$let>
+<$list filter="[tag[$:/tags/Familiar/Filter]!has[draft.of]sort[caption]]" variable="customFilter">
+<$let cfExpr={{{ [<customFilter>get[text]] }}}
+      cfLabel={{{ [<customFilter>get[caption]!is[blank]else<customFilter>] }}}>
+<$button class={{{ [{$:/temp/volatile/familiar/filter}match<cfExpr>then[fam-preset fam-preset-active]else[fam-preset]] }}} tooltip=<<cfExpr>>>
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=<<cfExpr>>/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+<$text text=<<cfLabel>>/>
+</$button>
+</$let>
+</$list>
+</div>
+
+<div class="fam-filter-controls">
+<label class="fam-filter-tag-row">
+<span class="fam-visually-hidden">Filter by tag</span>
+<$select tiddler="$:/temp/volatile/familiar/tag-pick" default="" class="fam-filter-select" actions="""<$list filter="[{$:/temp/volatile/familiar/tag-pick}!is[blank]]" variable="pickedTag"><$let lb="[tag[" rb="]]"><$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [<pickedTag>addprefix<lb>addsuffix<rb>] }}}/><$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/><$action-setfield $tiddler="$:/temp/volatile/familiar/tag-pick" text=""/></$let></$list>""">
+<option value="">Filter by tag...</option>
+<$list filter="[tags[]!is[system]sort[title]]" variable="wikiTag">
+<option value=<<wikiTag>>><$text text=<<wikiTag>>/></option>
+</$list>
+</$select>
+</label>
+
+<div class="fam-filter-input-row">
+<$keyboard key="enter" class="fam-filter-input-wrap" actions="""<$action-sendmessage $message="tm-familiar-filter-enter"/>""">
+<$edit-text tiddler="$:/temp/volatile/familiar/filter" tag="input" placeholder="TW5 filter (e.g. [tag[Work]]) or plain English..." class="fam-filter-input"/>
+</$keyboard>
+<$button class="fam-preset fam-ai-filter-btn" tooltip="Use AI to translate plain English in the filter box into a validated TW5 filter">
 <$action-sendmessage $message="tm-familiar-nl-filter"/>
-NL -> filter
+AI filter
 </$button>
-<$button class="fam-preset" tooltip="Synthesize all notes matching this filter into a new cited note">
+<$list filter="[{$:/temp/volatile/familiar/filter}!is[blank]]" variable="ignore-clear-filter">
+<$button class="tc-btn-invisible fam-btn-clear" tooltip="Clear filter" aria-label="Clear filter">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text=""/>
+<$action-setfield $tiddler="$:/temp/familiar/nl-filter-status" text=""/>
+&times;
+</$button>
+</$list>
+</div>
+</div>
+
+<$list filter="[{$:/temp/volatile/familiar/filter}!is[blank]] :filter[{$:/temp/familiar/filter-status!!state}match[ok]]" variable="ignore-valid-filter">
+<div class="fam-filter-actions">
+<$button class="fam-preset" tooltip="Synthesize all notes matching this scope into a new cited note">
 <$action-sendmessage $message="tm-familiar-synthesize"/>
 Synthesize
 </$button>
-<$list filter="[{$:/temp/volatile/familiar/filter}!is[blank]]" variable="ignore-has-filter">
+<$button class="fam-preset" tooltip="Open matching notes in the story river">
+<$action-sendmessage $message="tm-familiar-open-filter-matches"/>
+Open matches
+</$button>
 <$button class="fam-preset" tooltip="Open this filter in TiddlyWiki Advanced Search">
 <$action-sendmessage $message="tm-familiar-open-advanced-search"/>
 AdvancedSearch
 </$button>
-<$button class="fam-preset" tooltip="Open notes matching this filter in the story river">
-<$action-sendmessage $message="tm-familiar-open-search-results"/>
-Open matches
-</$button>
-</$list>
 </div>
+</$list>
 <$reveal state="$:/temp/familiar/nl-filter-status" type="nomatch" text="" tag="div">
 <div class="fam-help"><$text text={{$:/temp/familiar/nl-filter-status}}/></div>
 </$reveal>
@@ -247,23 +383,17 @@ Open matches
       busyState={{{ [{$:/state/familiar/mode}match[search]then[$:/state/familiar/searching]else[$:/state/familiar/asking]] }}}
       placeholder={{{ [{$:/state/familiar/mode}match[search]then[Search your notes...]else[Ask your notes...]] }}}>
 <div class="fam-composer-row">
-<$let filterBtnClass={{{ [{$:/temp/volatile/familiar/filter}!match[]then[tc-btn-invisible fam-filter-toggle fam-filter-active]else[tc-btn-invisible fam-filter-toggle]] }}}>
-<$button class=<<filterBtnClass>> tooltip="Limit which notes are searched">
-<$action-setfield $tiddler="$:/state/familiar/filter-open" text={{{ [{$:/state/familiar/filter-open}match[yes]then[no]else[yes]] }}}/>
-<svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/></svg>
-</$button>
-</$let>
 <$keyboard key="enter" class="fam-input-wrap" actions="""<$action-sendmessage $message=<<sendMsg>>/>""">
 <$edit-text tiddler="$:/temp/volatile/familiar/question" tag="textarea" rows="1" autoHeight="yes" minHeight="0px" placeholder=<<placeholder>> class="fam-input"/>
 </$keyboard>
 <$reveal state=<<busyState>> type="nomatch" text="yes" tag="span">
-<$button class="fam-send" tooltip="Send (Enter)">
+<$button class="fam-send" tooltip="Send (Enter)" aria-label="Send">
 <$action-sendmessage $message=<<sendMsg>>/>
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
 </$button>
 </$reveal>
 <$reveal state=<<busyState>> type="match" text="yes" tag="span">
-<$button class="fam-send fam-send-stop" tooltip="Stop generating">
+<$button class="fam-send fam-send-stop" tooltip="Stop generating" aria-label="Stop generating">
 <$action-sendmessage $message="tm-familiar-cancel" $param="sidebar"/>
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
 </$button>

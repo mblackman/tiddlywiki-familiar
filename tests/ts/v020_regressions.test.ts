@@ -353,3 +353,43 @@ describe("v0.20 Hybrid Vector Store Fixes", () => {
     expect((fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(callsBefore);
   });
 });
+
+describe("v0.20 UI Template Filter Compilation", () => {
+  it("compiles every TW5 filter in all plugin UI templates without syntax errors", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+    const { createRequire } = await import("module");
+    const req = createRequire(import.meta.url);
+    const { TiddlyWiki } = req("tiddlywiki") as {
+      TiddlyWiki: () => {
+        boot: { argv: string[]; boot: () => void };
+        wiki: { filterTiddlers: (expr: string) => string[] };
+      };
+    };
+    const tw = TiddlyWiki();
+    tw.boot.argv = [];
+    tw.boot.boot();
+
+    const uiDir = path.join(process.cwd(), "plugins", "mblackman", "familiar", "ui");
+    const files = fs.readdirSync(uiDir).filter((f) => f.endsWith(".tid"));
+    const errors: Array<{ file: string; expr: string; error: string }> = [];
+
+    for (const file of files) {
+      const txt = fs.readFileSync(path.join(uiDir, file), "utf8");
+      const matches = [
+        ...txt.matchAll(/\{\{\{([\s\S]*?)\}\}\}/g),
+        ...txt.matchAll(/\$?filter="([^"]+)"/g)
+      ];
+      for (const m of matches) {
+        const expr = (m[1] ?? "").trim();
+        if (!expr) continue;
+        const res = tw.wiki.filterTiddlers(expr);
+        if (res.length === 1 && typeof res[0] === "string" && res[0].startsWith("Filter error:")) {
+          errors.push({ file, expr, error: res[0] });
+        }
+      }
+    }
+
+    expect(errors).toEqual([]);
+  });
+});
