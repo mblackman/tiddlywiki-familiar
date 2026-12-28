@@ -47,6 +47,7 @@ export class Bm25WorkerEngine implements RetrievalEngine {
   private nextId = 1;
   private readyPromise: Promise<void>;
   private usingWorker = false;
+  private indexedCount = 0;
 
   constructor(wiki: TwWiki, opts?: { disableWorker?: boolean }) {
     this.wiki = wiki;
@@ -140,6 +141,8 @@ export class Bm25WorkerEngine implements RetrievalEngine {
         docs.push(toBm25Doc(tid!));
       }
     }
+
+    this.indexedCount = docs.length;
 
     if (this.usingWorker) {
       try {
@@ -252,7 +255,11 @@ export class Bm25WorkerEngine implements RetrievalEngine {
 
     return {
       results,
-      totalCandidates: allowedTitles ? allowedTitles.length : this.fallbackIndex.size || results.length,
+      totalCandidates: allowedTitles
+        ? allowedTitles.length
+        : this.usingWorker
+          ? this.indexedCount
+          : this.fallbackIndex.size,
       truncated: false
     };
   }

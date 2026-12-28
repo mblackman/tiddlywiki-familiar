@@ -83,4 +83,32 @@ describe("Bm25FIndex & Bm25WorkerEngine", () => {
     const res3 = await engine.search("ciabatta");
     expect(res3.results).toEqual([]);
   });
+
+  it("supports stemming, compound splitting, and prefix matching without embeddings", () => {
+    const idx = new Bm25FIndex();
+    idx.upsert({
+      title: "Sourdough Hydration Guide",
+      tags: ["Baking", "Recipes"],
+      text: "High-hydration country loaves baked overnight."
+    });
+    idx.upsert({
+      title: "Homelab Backup Plan",
+      tags: ["Homelab"],
+      text: "Nightly database migrations and S3 backups."
+    });
+
+    // Stemming: bake <-> baking, recipe <-> recipes, migrating <-> migrations, backup <-> backups
+    expect(idx.search("bake")[0]?.title).toBe("Sourdough Hydration Guide");
+    expect(idx.search("recipe")[0]?.title).toBe("Sourdough Hydration Guide");
+    expect(idx.search("loaf")[0]?.title).toBe("Sourdough Hydration Guide");
+    expect(idx.search("migrating")[0]?.title).toBe("Homelab Backup Plan");
+    expect(idx.search("backup")[0]?.title).toBe("Homelab Backup Plan");
+
+    // Prefix matching: partial words
+    expect(idx.search("sourd")[0]?.title).toBe("Sourdough Hydration Guide");
+    expect(idx.search("hydrat")[0]?.title).toBe("Sourdough Hydration Guide");
+
+    // 2-char technical token preserved
+    expect(idx.search("S3")[0]?.title).toBe("Homelab Backup Plan");
+  });
 });

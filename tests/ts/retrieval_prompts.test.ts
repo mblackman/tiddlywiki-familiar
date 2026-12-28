@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractCitations } from "../../src/prompts/citations";
+import { extractCitations, linkifyKnownTitles, sanitizeWikitextOutput } from "../../src/prompts/citations";
 import { normalizeTasksWikitext, parseTagSuggestions } from "../../src/prompts/commands";
 import { ASK_SYSTEM_PROMPT } from "../../src/prompts/wikitext";
 import { isIndexableMimeType, isIndexableTiddler } from "../../src/retrieval/mimeFilter";
@@ -59,9 +59,30 @@ describe("Prompts & Citations", () => {
     expect(extractCitations(answer, ["Bread", "Starter"])).toEqual(["Bread", "Starter"]);
   });
 
-  it("enforces native TW5 wikitext rules in static system prompt", () => {
+  it("auto-linkifies quoted or bare retrieved titles into [[Title]] without double-wrapping", () => {
+    const raw =
+      'The notes mention "bread flour" in "Weekend Bake Log" and Focaccia Overnight Method, plus [[Weekend Bake Log]] and ```Weekend Bake Log```.';
+    const linked = linkifyKnownTitles(raw, ["Weekend Bake Log", "Focaccia Overnight Method"]);
+    expect(linked).toBe(
+      'The notes mention "bread flour" in [[Weekend Bake Log]] and [[Focaccia Overnight Method]], plus [[Weekend Bake Log]] and ```Weekend Bake Log```.'
+    );
+    expect(extractCitations(linked, ["Weekend Bake Log", "Focaccia Overnight Method"])).toEqual([
+      "Weekend Bake Log",
+      "Focaccia Overnight Method"
+    ]);
+  });
+
+  it("sanitizes stray Markdown bold, headings, and bullets into TW5 wikitext while keeping code blocks intact", () => {
+    const md = "## Breads\n- **Focaccia:** high hydration\n  - nested\n```js\nconst x = **keep**;\n```\nSee `**inline**` and [TW](https://tiddlywiki.com).";
+    expect(sanitizeWikitextOutput(md)).toBe(
+      "!! Breads\n* ''Focaccia:'' high hydration\n** nested\n```js\nconst x = **keep**;\n```\nSee `**inline**` and [[TW|https://tiddlywiki.com]]."
+    );
+  });
+
+  it("enforces native TW5 wikitext rules and bans outside-knowledge disclaimers in static system prompt", () => {
     expect(ASK_SYSTEM_PROMPT).toContain("NEVER Markdown");
     expect(ASK_SYSTEM_PROMPT).toContain("[[Exact Tiddler Title]]");
+    expect(ASK_SYSTEM_PROMPT).toContain("never add disclaimers");
   });
 
   it("parses tag suggestions and normalizes task bullets to TW5 *", () => {

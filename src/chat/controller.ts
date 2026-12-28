@@ -1,6 +1,7 @@
 import { LLMError, type ChatMessage } from "../types/provider";
 import type { AskOrchestrator, ToolTraceStep } from "../types/retrieval";
 import type { TwGlobal } from "../types/tw";
+import { sanitizeWikitextOutput } from "../prompts/citations";
 import type { ChatTranscriptManager } from "./transcript";
 
 export const STREAM_FLUSH_MS = 120;
@@ -77,7 +78,7 @@ export class ChatStreamController {
 
     const flushAnswer = () => {
       flushTimer = null;
-      this.setState(target.answerState, accumulated);
+      this.setState(target.answerState, sanitizeWikitextOutput(accumulated));
     };
 
     const formatTrace = (steps: ToolTraceStep[] | undefined, fallbackLines: string[]): string => {

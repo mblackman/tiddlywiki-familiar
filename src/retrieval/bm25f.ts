@@ -33,14 +33,54 @@ const FIELD_WEIGHTS = {
 const K1 = 1.2;
 const B = 0.75;
 
+export function stemToken(word: string): string {
+  if (word.length <= 3 || /\d/.test(word)) return word;
+  let w = word;
+
+  if (w.endsWith("ies") && w.length > 4) {
+    w = w.slice(0, -3) + "y";
+  } else if (w.endsWith("ves") && w.length > 4) {
+    w = w.slice(0, -3) + "f";
+  } else if (/(?:s|x|z|ch|sh)es$/.test(w) && w.length > 4) {
+    w = w.slice(0, -2);
+  } else if (w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is") && w.length > 3) {
+    w = w.slice(0, -1);
+  }
+
+  if (w.endsWith("ation") && w.length > 6) {
+    w = w.slice(0, -3);
+  } else if (w.endsWith("tion") && w.length > 5) {
+    w = w.slice(0, -3);
+  } else if (w.endsWith("ing") && w.length > 5) {
+    w = w.slice(0, -3);
+    if (/([bcdfghjklmnpqrstvwxyz])\1$/.test(w)) w = w.slice(0, -1);
+  } else if (w.endsWith("ed") && w.length > 4) {
+    w = w.slice(0, -2);
+    if (/([bcdfghjklmnpqrstvwxyz])\1$/.test(w)) w = w.slice(0, -1);
+  } else if (w.endsWith("ly") && w.length > 5) {
+    w = w.slice(0, -2);
+  }
+
+  if (w.endsWith("e") && w.length >= 4 && !w.endsWith("ee")) {
+    w = w.slice(0, -1);
+  }
+
+  return w;
+}
+
 export function tokenizeBm25(input: string): string[] {
   const lower = input.toLowerCase();
   const matches = lower.match(/[a-z0-9][a-z0-9_-]*/g) ?? [];
   const out: string[] = [];
-  for (const tok of matches) {
-    if (tok.length < 2) continue;
-    if (STOP_WORDS.has(tok)) continue;
-    out.push(tok);
+  for (const raw of matches) {
+    const parts = raw.includes("-") || raw.includes("_")
+      ? [raw, ...raw.split(/[-_]+/)]
+      : [raw];
+    for (const tok of parts) {
+      if (tok.length < 2) continue;
+      if (STOP_WORDS.has(tok)) continue;
+      out.push(stemToken(tok));
+    }
   }
   return out;
 }
@@ -172,12 +212,9 @@ export class Bm25FIndex {
     const scoreMap = new Map<string, number>();
     const maskMap = new Map<string, number>();
 
-    for (const term of queryTerms) {
-      const posting = this.postings.get(term);
-      if (!posting || posting.size === 0) continue;
+    const scorePosting = (term: string, posting: Set<string>, weightMultiplier: number) => {
       const df = posting.size;
       const idf = Math.log(1 + (docCount - df + 0.5) / (df + 0.5));
-
       for (const title of posting) {
         if (opts?.excludeTitle && title === opts.excludeTitle) continue;
         if (opts?.allowedTitles && !opts.allowedTitles.has(title)) continue;
@@ -185,9 +222,27 @@ export class Bm25FIndex {
         if (!doc) continue;
         const tf = doc.termWeights.get(term) ?? 0;
         const denom = tf + K1 * (1 - B + (B * doc.length) / avgdl);
-        const termScore = idf * ((tf * (K1 + 1)) / denom);
+        const termScore = idf * ((tf * (K1 + 1)) / denom) * weightMultiplier;
         scoreMap.set(title, (scoreMap.get(title) ?? 0) + termScore);
         maskMap.set(title, (maskMap.get(title) ?? 0) | (doc.fieldMasks.get(term) ?? 0));
+      }
+    };
+
+    for (const term of queryTerms) {
+      const exactPosting = this.postings.get(term);
+      if (exactPosting && exactPosting.size > 0) {
+        scorePosting(term, exactPosting, 1.0);
+      }
+
+      // Prefix matching for partial words (e.g. "sourd" -> "sourdough", "hydrat" -> "hydration")
+      if (term.length >= 3) {
+        let prefixMatches = 0;
+        for (const [indexedTerm, posting] of this.postings.entries()) {
+          if (indexedTerm === term || !indexedTerm.startsWith(term)) continue;
+          scorePosting(indexedTerm, posting, 0.65);
+          prefixMatches++;
+          if (prefixMatches >= 24) break;
+        }
       }
     }
 

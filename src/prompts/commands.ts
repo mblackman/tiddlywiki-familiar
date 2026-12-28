@@ -44,6 +44,7 @@ export const COMMAND_SPECS: Record<NoteCommand, CommandSpec> = {
     system: [
       "You write a compact digest of a chat conversation from a personal TiddlyWiki 5 notebook so it can be found later.",
       "Reply with 2-4 plain sentences capturing what was asked and the key conclusions or facts.",
+      "Keep any [[Tiddler Title]] links intact as TiddlyWiki links (never replace them with quotes).",
       "No preamble, no headings, no bullet lists, no Markdown."
     ].join(" "),
     buildPrompt: (title, text) =>

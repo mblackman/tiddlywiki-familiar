@@ -8,7 +8,7 @@ import type {
   ToolTraceStep
 } from "../types/retrieval";
 import type { TwWiki } from "../types/tw";
-import { extractCitations } from "../prompts/citations";
+import { extractCitations, linkifyKnownTitles, sanitizeWikitextOutput } from "../prompts/citations";
 import { ASK_SYSTEM_PROMPT, buildAskUserPrompt } from "../prompts/wikitext";
 import { WIKI_TOOL_DEFINITIONS, WikiToolExecutor } from "./wikiTools";
 
@@ -17,6 +17,7 @@ const AGENTIC_SYSTEM_PROMPT = [
   "",
   "Tool usage rules:",
   "- Compact pre-searched notes are provided on Turn 1. If they already answer the user's question directly, answer immediately without calling tools.",
+  "- For broad overview questions (e.g. 'what do we have about X?'), consider calling list_taxonomy or run_filter to catch related tagged notes that use different wording.",
   "- Use the read-only wiki tools when you need exact counts, filter queries, custom fields, backlinks, or deeper note contents.",
   "- Keep tool calls concise and focused; stop calling tools as soon as you have enough evidence."
 ].join("\n");
@@ -135,7 +136,8 @@ export class AgenticAskOrchestrator implements AskOrchestrator {
       break;
     }
 
-    const answer = finalAnswer || "The AI model returned no answer for this question.";
+    const rawAnswer = finalAnswer || "The AI model returned no answer for this question.";
+    const answer = linkifyKnownTitles(sanitizeWikitextOutput(rawAnswer), discoveredTitles);
     return {
       answer,
       sources: extractCitations(answer, discoveredTitles),
