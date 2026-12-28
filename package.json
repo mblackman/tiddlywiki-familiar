@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "npm run bundle && vitest run",
     "test:watch": "vitest",
     "bundle": "node scripts/bundle.js",
     "build-plugin": "npm run bundle && node scripts/build-plugin.js",

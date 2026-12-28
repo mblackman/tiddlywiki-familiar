@@ -33,11 +33,13 @@ export function applyEmbeddingPrefix(model: string, text: string, task: EmbedTas
   return text;
 }
 
+const defaultFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
+
 export class DirectEmbedClient {
   private readonly cfg: EmbeddingConfig;
   private readonly fetchFn: typeof fetch;
 
-  constructor(cfg: EmbeddingConfig, fetchFn: typeof fetch = fetch) {
+  constructor(cfg: EmbeddingConfig, fetchFn: typeof fetch = defaultFetch) {
     this.cfg = cfg;
     this.fetchFn = fetchFn;
   }
@@ -84,7 +86,8 @@ export class DirectEmbedClient {
       }))
     };
 
-    const resp = await this.fetchFn(url, {
+    const doFetch = this.fetchFn;
+    const resp = await doFetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -120,7 +123,8 @@ export class DirectEmbedClient {
       body.dimensions = this.cfg.dimensions;
     }
 
-    const resp = await this.fetchFn(url, {
+    const doFetch = this.fetchFn;
+    const resp = await doFetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify(body),

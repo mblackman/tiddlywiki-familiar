@@ -128,4 +128,47 @@ describe("OpenAICompatProvider", () => {
     const res = await provider.complete({ messages: [{ role: "user", content: "Ping" }] });
     expect(res.text).toBe("Pong");
   });
+
+  it("never invokes fetch with provider instance as `this` (avoids browser Illegal invocation)", async () => {
+    function strictBrowserFetch(this: unknown): Promise<Response> {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "OK" }] } }],
+            choices: [{ message: { content: "OK" } }]
+          }),
+          { status: 200 }
+        )
+      );
+    }
+
+    const gemini = new GeminiNativeProvider(
+      {
+        provider: "gemini",
+        model: "gemini-2.5-flash-lite",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        apiKey: "k",
+        requiresApiKey: true,
+        adapter: "gemini-native"
+      },
+      strictBrowserFetch as typeof fetch
+    );
+    const openai = new OpenAICompatProvider(
+      {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        baseUrl: "https://api.openai.com/v1",
+        apiKey: "k",
+        requiresApiKey: true,
+        adapter: "openai-compat"
+      },
+      strictBrowserFetch as typeof fetch
+    );
+
+    expect((await gemini.complete({ messages: [{ role: "user", content: "hi" }] })).text).toBe("OK");
+    expect((await openai.complete({ messages: [{ role: "user", content: "hi" }] })).text).toBe("OK");
+  });
 });

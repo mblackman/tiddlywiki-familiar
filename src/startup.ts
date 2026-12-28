@@ -25,27 +25,18 @@ import { ChatStreamController, formatAskError } from "./chat/controller";
 import { NoteCommandRunner } from "./commands/noteCommands";
 import { WikiCapabilities } from "./capabilities/wikiCapabilities";
 
-declare const exports: {
-  name: string;
-  platforms: string[];
-  after: string[];
-  before: string[];
-  synchronous: boolean;
-  startup: () => void;
-};
-
 declare const $tw: TwGlobal;
 
 const SEARCH_RESULT_PREFIX = "$:/temp/familiar/search/result/";
 const DIGEST_DEBOUNCE_MS = 4000;
 
-exports.name = "tiddly-familiar";
-exports.platforms = ["browser"];
-exports.after = ["startup"];
-exports.before = ["render"];
-exports.synchronous = true;
+export const name = "tiddly-familiar";
+export const platforms = ["browser"];
+export const after = ["startup"];
+export const before = ["render"];
+export const synchronous = true;
 
-exports.startup = function startup(): void {
+export function startup(): void {
   const dbg = (msg: string) => {
     $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/familiar/debug", text: msg }));
     console.log("[familiar]", msg);
@@ -598,4 +589,4 @@ exports.startup = function startup(): void {
   } catch (e) {
     dbg(`STARTUP ERROR: ${e instanceof Error && e.stack ? e.stack : String(e)}`);
   }
-};
+}

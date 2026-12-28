@@ -13,6 +13,8 @@ import { readSseStream } from "./sse";
 
 export type FetchLike = typeof fetch;
 
+const defaultFetch: FetchLike = (input, init) => globalThis.fetch(input, init);
+
 interface OpenAIChatResponse {
   choices?: Array<{
     message?: {
@@ -174,7 +176,7 @@ export class OpenAICompatProvider implements LLMProvider {
   readonly config: ResolvedProviderConfig;
   private readonly fetchFn: FetchLike;
 
-  constructor(config: ResolvedProviderConfig, fetchFn: FetchLike = fetch) {
+  constructor(config: ResolvedProviderConfig, fetchFn: FetchLike = defaultFetch) {
     this.config = config;
     this.fetchFn = fetchFn;
   }
@@ -207,7 +209,8 @@ export class OpenAICompatProvider implements LLMProvider {
     const url = this.endpoint();
     let resp: Response;
     try {
-      resp = await this.fetchFn(url, {
+      const doFetch = this.fetchFn;
+      resp = await doFetch(url, {
         method: "POST",
         headers: this.headers(),
         body: JSON.stringify(buildOpenAIBody(this.config.model, req, false)),
@@ -246,7 +249,8 @@ export class OpenAICompatProvider implements LLMProvider {
     const url = this.endpoint();
     let resp: Response;
     try {
-      resp = await this.fetchFn(url, {
+      const doFetch = this.fetchFn;
+      resp = await doFetch(url, {
         method: "POST",
         headers: this.headers(),
         body: JSON.stringify(buildOpenAIBody(this.config.model, req, true)),

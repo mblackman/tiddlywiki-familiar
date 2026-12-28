@@ -54,7 +54,7 @@ export function getProviderPreset(id: ProviderId): ProviderPreset {
 
 export function createProvider(
   config: ResolvedProviderConfig,
-  fetchFn: FetchLike = fetch
+  fetchFn?: FetchLike
 ): LLMProvider {
   if (config.adapter === "gemini-native") {
     return new GeminiNativeProvider(config, fetchFn);

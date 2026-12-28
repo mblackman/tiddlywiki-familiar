@@ -83,7 +83,7 @@ export class HybridRetrievalEngine implements RetrievalEngine {
   private readonly store: Int8VectorStore;
   private readonly isEnabled: () => boolean;
   private readonly getConfig: () => EmbeddingConfig;
-  private readonly fetchFn: typeof fetch;
+  private readonly fetchFn?: typeof fetch;
   private readonly onProgress?: (p: VectorIndexProgress) => void;
 
   constructor(opts: HybridEngineOptions) {
@@ -92,7 +92,7 @@ export class HybridRetrievalEngine implements RetrievalEngine {
     this.store = opts.vectorStore;
     this.isEnabled = opts.isEmbeddingsEnabled;
     this.getConfig = opts.getEmbeddingConfig;
-    this.fetchFn = opts.fetchFn ?? fetch;
+    this.fetchFn = opts.fetchFn;
     this.onProgress = opts.onProgress;
   }
 

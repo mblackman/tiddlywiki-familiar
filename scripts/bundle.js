@@ -19,11 +19,12 @@ async function main() {
   });
   const workerSource = workerBuild.outputFiles[0].text;
 
-  // 2. Bundle the main TiddlyWiki startup module with the inline Worker source injected.
+  // 2. Bundle the main TiddlyWiki startup module as CommonJS so TW5 receives
+  //    module.exports.{name, platforms, after, before, synchronous, startup}.
   await esbuild.build({
     entryPoints: [path.join(root, "src", "startup.ts")],
     bundle: true,
-    format: "iife",
+    format: "cjs",
     platform: "browser",
     target: "es2020",
     define: {

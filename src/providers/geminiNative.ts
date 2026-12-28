@@ -13,6 +13,8 @@ import { readSseStream } from "./sse";
 
 export type FetchLike = typeof fetch;
 
+const defaultFetch: FetchLike = (input, init) => globalThis.fetch(input, init);
+
 interface GeminiPart {
   text?: string;
   functionCall?: { name?: string; args?: Record<string, unknown> };
@@ -176,7 +178,7 @@ export class GeminiNativeProvider implements LLMProvider {
   readonly config: ResolvedProviderConfig;
   private readonly fetchFn: FetchLike;
 
-  constructor(config: ResolvedProviderConfig, fetchFn: FetchLike = fetch) {
+  constructor(config: ResolvedProviderConfig, fetchFn: FetchLike = defaultFetch) {
     this.config = config;
     this.fetchFn = fetchFn;
   }
@@ -211,7 +213,8 @@ export class GeminiNativeProvider implements LLMProvider {
     const url = this.endpoint("generateContent");
     let resp: Response;
     try {
-      resp = await this.fetchFn(url, {
+      const doFetch = this.fetchFn;
+      resp = await doFetch(url, {
         method: "POST",
         headers: this.headers(),
         body: JSON.stringify(buildGeminiBody(req)),
@@ -253,7 +256,8 @@ export class GeminiNativeProvider implements LLMProvider {
     const url = this.endpoint("streamGenerateContent");
     let resp: Response;
     try {
-      resp = await this.fetchFn(url, {
+      const doFetch = this.fetchFn;
+      resp = await doFetch(url, {
         method: "POST",
         headers: this.headers(),
         body: JSON.stringify(buildGeminiBody(req)),

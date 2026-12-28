@@ -1,0 +1,12 @@
+[
+    {
+        "created": "20261228181549248",
+        "title": "$:/familiar/chat/AI Chat: What do we have about bread?/turn/000002",
+        "text": "The notes mention \"bread flour\" in relation to the \"Weekend Bake Log\" and \"Focaccia Overnight Method\" recipes. The \"Weekend Bake Log\" specifically discusses a \"Sunday Country Boule\" using bread flour and whole wheat, with details on hydration and fermentation. The \"Focaccia Overnight Method\" also uses high-protein bread flour and outlines steps for a high-hydration focaccia.",
+        "tags": "ai-chat-turn",
+        "modified": "20261228181549248",
+        "type": "text/vnd.tiddlywiki",
+        "role": "assistant",
+        "trace": "* ''pre_search'': seeded 3 note(s) from 3 candidate(s) (11ms)\n* ''search_wiki'': searched \"bread\" -> 2 hit(s) (1ms)"
+    }
+]
