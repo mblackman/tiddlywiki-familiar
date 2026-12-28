@@ -2,12 +2,15 @@ import type { ChatMessage, ProviderId } from "./types/provider";
 import type { TwGlobal } from "./types/tw";
 import {
   SecretStore,
+  defaultWikiScope,
   deleteLegacyKeyTiddlers,
   findLegacyKeyTiddlers
 } from "./config/secrets";
-import { loadSettings, resolveProviderConfig } from "./config/settings";
+import { loadSettings, resolveEmbeddingConfig, resolveProviderConfig } from "./config/settings";
 import { createProvider, isProviderId } from "./providers/registry";
+import { Int8VectorStore } from "./embeddings/vectorStore";
 import { Bm25WorkerEngine } from "./retrieval/workerClient";
+import { HybridRetrievalEngine } from "./retrieval/hybridEngine";
 import { AgenticAskOrchestrator } from "./ask/agenticOrchestrator";
 import {
   CHAT_PREFIX,
@@ -57,7 +60,26 @@ exports.startup = function startup(): void {
     migrateLegacyChatTurns($tw);
 
     const getProvider = () => createProvider(resolveProviderConfig($tw.wiki, secrets));
-    const retrieval = new Bm25WorkerEngine($tw.wiki);
+    const lexicalEngine = new Bm25WorkerEngine($tw.wiki);
+    const vectorStore = new Int8VectorStore(defaultWikiScope());
+    const retrieval = new HybridRetrievalEngine({
+      wiki: $tw.wiki,
+      lexical: lexicalEngine,
+      vectorStore,
+      isEmbeddingsEnabled: () => loadSettings($tw.wiki, secrets).embeddingsEnabled,
+      getEmbeddingConfig: () => resolveEmbeddingConfig($tw.wiki, secrets),
+      onProgress: (p) => {
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/temp/familiar/vector-status",
+            state: p.state,
+            indexed: String(p.indexed),
+            total: String(p.total),
+            text: p.message || `${p.indexed} / ${p.total}`
+          })
+        );
+      }
+    });
     const orchestrator = new AgenticAskOrchestrator({
       wiki: $tw.wiki,
       getProvider,
@@ -455,6 +477,14 @@ exports.startup = function startup(): void {
       secrets.clearDeviceOverride();
       syncSettingsStatusTiddlers();
       dbg("cleared browser-local device override");
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-index-vectors", () => {
+      void retrieval.indexWikiVectors();
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-clear-vectors", () => {
+      void retrieval.clearVectorCache();
     });
 
     $tw.rootWidget.addEventListener("tm-familiar-test-connection", () => {

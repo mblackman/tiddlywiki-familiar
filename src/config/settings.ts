@@ -1,6 +1,7 @@
 import type { ProviderId, ResolvedProviderConfig } from "../types/provider";
 import type { TwWiki } from "../types/tw";
 import { getProviderPreset, isProviderId } from "../providers/registry";
+import { defaultEmbeddingModelFor, type EmbeddingConfig } from "../embeddings/embedClient";
 import type { SecretStore } from "./secrets";
 
 export const CONFIG_PREFIX = "$:/config/mblackman/familiar/";
@@ -16,6 +17,9 @@ export interface FamiliarSettings {
   contextBudgetChars: number;
   searchResultCount: number;
   relatedCount: number;
+  embeddingsEnabled: boolean;
+  embeddingModel: string;
+  embeddingDimensions: number;
 }
 
 export function readConfigString(wiki: TwWiki, name: string): string {
@@ -69,7 +73,24 @@ export function loadSettings(wiki: TwWiki, secrets: SecretStore): FamiliarSettin
     ragTopK: readConfigInt(wiki, "RagTopK", 8, 1, 40),
     contextBudgetChars: readConfigInt(wiki, "ContextBudgetChars", 24000, 2000, 200000),
     searchResultCount: readConfigInt(wiki, "SearchResultCount", 10, 1, 50),
-    relatedCount: readConfigInt(wiki, "RelatedCount", 5, 1, 25)
+    relatedCount: readConfigInt(wiki, "RelatedCount", 5, 1, 25),
+    embeddingsEnabled: readConfigBool(wiki, "EmbeddingsEnabled", false),
+    embeddingModel: readConfigString(wiki, "EmbeddingModel") || defaultEmbeddingModelFor(provider),
+    embeddingDimensions: readConfigInt(wiki, "EmbeddingDimensions", 512, 64, 3072)
+  };
+}
+
+export function resolveEmbeddingConfig(wiki: TwWiki, secrets: SecretStore): EmbeddingConfig {
+  const providerCfg = resolveProviderConfig(wiki, secrets);
+  const settings = loadSettings(wiki, secrets);
+  return {
+    provider: providerCfg.provider,
+    adapter: providerCfg.adapter,
+    baseUrl: providerCfg.baseUrl,
+    apiKey: providerCfg.apiKey,
+    requiresApiKey: providerCfg.requiresApiKey,
+    model: settings.embeddingModel,
+    dimensions: settings.embeddingDimensions
   };
 }
 

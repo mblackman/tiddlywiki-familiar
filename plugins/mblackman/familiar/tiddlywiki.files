@@ -180,6 +180,27 @@
                 "type": "text/vnd.tiddlywiki",
                 "title": "$:/config/mblackman/familiar/RelatedCount"
             }
+        },
+        {
+            "file": "config/EmbeddingsEnabled.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/EmbeddingsEnabled"
+            }
+        },
+        {
+            "file": "config/EmbeddingModel.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/EmbeddingModel"
+            }
+        },
+        {
+            "file": "config/EmbeddingDimensions.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/EmbeddingDimensions"
+            }
         }
     ]
 }

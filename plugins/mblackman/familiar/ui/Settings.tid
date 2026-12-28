@@ -191,3 +191,45 @@ Reset retrieval settings to defaults
 </div>
 
 </div>
+
+---
+
+!! Optional Semantic Vector Search (IndexedDB Int8 + RRF)
+
+Disabled by default so Familiar needs zero embeddings. Enable this to fuse dense semantic similarity with BM25F via Reciprocal Rank Fusion (RRF), cached locally as compact Int8 vectors in IndexedDB.
+
+<div class="fam-settings-grid">
+
+<div class="fam-field">
+<label class="fam-label">Semantic vector layer</label>
+<$select tiddler="$:/config/mblackman/familiar/EmbeddingsEnabled" default="no" class="fam-settings-input fam-select">
+<option value="no">Off (BM25F + Agentic Tools only - default)</option>
+<option value="yes">On (Direct Embedding API + IndexedDB Int8)</option>
+</$select>
+</div>
+
+<$reveal state="$:/config/mblackman/familiar/EmbeddingsEnabled" type="match" text="yes" tag="div">
+<div class="fam-field">
+<label class="fam-label">Embedding model (blank = provider default)</label>
+<$edit-text tiddler="$:/config/mblackman/familiar/EmbeddingModel" tag="input" default="" placeholder="gemini-embedding-001 / text-embedding-3-small / nomic-embed-text" class="fam-settings-input"/>
+</div>
+<div class="fam-field">
+<label class="fam-label">Matryoshka dimensions</label>
+<$edit-text tiddler="$:/config/mblackman/familiar/EmbeddingDimensions" tag="input" type="number" default="512" placeholder="512" class="fam-settings-input"/>
+</div>
+<div class="fam-inline-actions">
+<$button class="fam-btn fam-btn-primary">
+<$action-sendmessage $message="tm-familiar-index-vectors"/>
+Index wiki vectors
+</$button>
+<$button class="fam-btn">
+<$action-sendmessage $message="tm-familiar-clear-vectors"/>
+Clear vector cache
+</$button>
+<$reveal state="$:/temp/familiar/vector-status" type="nomatch" text="" tag="span">
+<span class="fam-status-pill"><$text text={{$:/temp/familiar/vector-status}}/></span>
+</$reveal>
+</div>
+</$reveal>
+
+</div>
