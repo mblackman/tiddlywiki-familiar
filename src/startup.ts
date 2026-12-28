@@ -7,8 +7,8 @@ import {
 } from "./config/secrets";
 import { loadSettings, resolveProviderConfig } from "./config/settings";
 import { createProvider, isProviderId } from "./providers/registry";
-import { SimpleRetrievalEngine } from "./retrieval/simpleEngine";
-import { SimpleAskOrchestrator } from "./ask/orchestrator";
+import { Bm25WorkerEngine } from "./retrieval/workerClient";
+import { AgenticAskOrchestrator } from "./ask/agenticOrchestrator";
 import {
   CHAT_PREFIX,
   ChatTranscriptManager,
@@ -57,14 +57,16 @@ exports.startup = function startup(): void {
     migrateLegacyChatTurns($tw);
 
     const getProvider = () => createProvider(resolveProviderConfig($tw.wiki, secrets));
-    const retrieval = new SimpleRetrievalEngine($tw.wiki);
-    const orchestrator = new SimpleAskOrchestrator({
+    const retrieval = new Bm25WorkerEngine($tw.wiki);
+    const orchestrator = new AgenticAskOrchestrator({
+      wiki: $tw.wiki,
       getProvider,
       retrieval,
       getBudget: () => {
         const s = loadSettings($tw.wiki, secrets);
         return { topK: s.ragTopK, maxTotalChars: s.contextBudgetChars, maxCharsPerNote: 4000 };
-      }
+      },
+      maxToolSteps: 5
     });
 
     const digestTimers = new Map<string, ReturnType<typeof setTimeout>>();

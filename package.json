@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "bundle": "esbuild src/startup.ts --bundle --format=iife --platform=browser --target=es2020 --outfile=plugins/mblackman/familiar/dist/startup.js",
+    "bundle": "node scripts/bundle.js",
     "build-plugin": "npm run bundle && node scripts/build-plugin.js",
     "dev": "npm run bundle && TIDDLYWIKI_PLUGIN_PATH=./plugins npx tiddlywiki demo --listen port=8080"
   },
