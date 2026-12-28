@@ -160,5 +160,36 @@ Insert into note
 </div>
 </$let>
 
+<!-- ===== Unlinked Mentions ===== -->
+<$let mentionsState={{{ [[$:/temp/familiar/mentions/]addsuffix<currentTiddler>] }}}>
+<div class="fam-info-section">
+<$list filter="[<mentionsState>is[missing]]" variable="ignore-nomentions">
+<$button class="tc-btn-invisible fam-related-btn" tooltip="Find existing tiddler titles mentioned here without [[wikilinks]]">
+<$action-sendmessage $message="tm-familiar-unlinked-mentions" $param=<<currentTiddler>>/>
+<svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.9 12a5 5 0 0 1 5-5h4v2h-4a3 3 0 0 0 0 6h4v2h-4a5 5 0 0 1-5-5zm6.1 1h4v-2h-4v2zm5.1-6h-4v2h4a3 3 0 0 1 0 6h-4v2h4a5 5 0 0 0 0-10z"/></svg>Unlinked mentions
+</$button>
+</$list>
+<$list filter="[<mentionsState>!is[missing]]" variable="ignore-hasmentions">
+<div class="fam-related-box">
+<div class="fam-related-head">
+Unlinked mentions
+<$button class="tc-btn-invisible fam-related-refresh" tooltip="Rescan mentions">
+<$action-sendmessage $message="tm-familiar-unlinked-mentions" $param=<<currentTiddler>>/>&#8635;
+</$button>
+<$button class="tc-btn-invisible fam-related-clear" tooltip="Hide mentions">
+<$action-deletetiddler $filter="[<mentionsState>]"/>&times;
+</$button>
+</div>
+<$list filter="[<mentionsState>get[text]enlist-input[]]" variable="mentionTitle" emptyMessage="//No unlinked mentions found.//">
+<$button class="fam-tag-suggestion" tooltip="Convert first mention to a [[wikilink]]">
+<$action-sendmessage $message="tm-familiar-link-mention" title=<<currentTiddler>> target=<<mentionTitle>>/>
++ [[<$text text=<<mentionTitle>>/>]]
+</$button>
+</$list>
+</div>
+</$list>
+</div>
+</$let>
+
 </div>
 </$list>

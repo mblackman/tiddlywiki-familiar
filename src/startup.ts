@@ -23,6 +23,7 @@ import {
 } from "./chat/transcript";
 import { ChatStreamController, formatAskError } from "./chat/controller";
 import { NoteCommandRunner } from "./commands/noteCommands";
+import { WikiCapabilities } from "./capabilities/wikiCapabilities";
 
 declare const exports: {
   name: string;
@@ -99,6 +100,12 @@ exports.startup = function startup(): void {
       retrieval,
       getRelatedCount: () => loadSettings($tw.wiki, secrets).relatedCount,
       dbg
+    });
+
+    const capabilities = new WikiCapabilities({
+      tw: $tw,
+      getProvider,
+      retrieval
     });
 
     const refreshDigest = async (note: string, force = false): Promise<void> => {
@@ -277,7 +284,13 @@ exports.startup = function startup(): void {
       hasApiKey: (provider?: ProviderId) => {
         const p = provider ?? loadSettings($tw.wiki, secrets).provider;
         return secrets.getKeyStatus(p).present;
-      }
+      },
+      nlToFilter: (description: string) => capabilities.nlToFilter(description),
+      synthesizeFilter: (filter: string, topic?: string) => capabilities.synthesizeFilter(filter, topic),
+      draftFromRoughNote: (roughInput: string) => capabilities.draftFromRoughNote(roughInput),
+      findUnlinkedMentions: (title: string) => capabilities.findUnlinkedMentions(title),
+      applyAutoLink: (title: string, target: string) => capabilities.applyAutoLink(title, target),
+      auditGraph: () => capabilities.auditGraph()
     };
 
     // --- Widget Message Handlers ---
@@ -390,6 +403,78 @@ exports.startup = function startup(): void {
 
     $tw.rootWidget.addEventListener("tm-insert-tasks", (event) => {
       noteCommands.insertTasks(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-unlinked-mentions", (event) => {
+      const title = event.param || "";
+      if (!title) return;
+      const stateTitle = `$:/temp/familiar/mentions/${title}`;
+      const mentions = capabilities.findUnlinkedMentions(title);
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: stateTitle,
+          text: $tw.utils.stringifyList(mentions.map((m) => m.target))
+        })
+      );
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-link-mention", (event) => {
+      const title = event.paramObject?.title || "";
+      const target = event.paramObject?.target || "";
+      if (!title || !target) return;
+      if (capabilities.applyAutoLink(title, target)) {
+        const remaining = capabilities.findUnlinkedMentions(title);
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: `$:/temp/familiar/mentions/${title}`,
+            text: $tw.utils.stringifyList(remaining.map((m) => m.target))
+          })
+        );
+      }
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-nl-filter", () => {
+      const desc = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      if (!desc) return;
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/familiar/nl-filter-status", text: "Translating filter..." }));
+      void capabilities
+        .nlToFilter(desc)
+        .then((res) => {
+          if (res.filter) {
+            $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/volatile/familiar/filter", text: res.filter }));
+            $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/filter-open", text: "yes" }));
+          }
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: "$:/temp/familiar/nl-filter-status",
+              text: res.error ? `Filter error: ${res.error}` : `Matched ${res.matchCount} note(s)`
+            })
+          );
+        })
+        .catch((err) => {
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: "$:/temp/familiar/nl-filter-status",
+              text: formatAskError(err)
+            })
+          );
+        });
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-synthesize", () => {
+      const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      const topic = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/asking", text: "yes" }));
+      void capabilities
+        .synthesizeFilter(filter, topic || undefined)
+        .then((res) => {
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/asking", text: "no" }));
+          dbg(`synthesized new note ${JSON.stringify(res.title)}`);
+        })
+        .catch((err) => {
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/asking", text: "no" }));
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/answer", text: `//${formatAskError(err)}//` }));
+        });
     });
 
     $tw.rootWidget.addEventListener("tm-familiar-search", () => {

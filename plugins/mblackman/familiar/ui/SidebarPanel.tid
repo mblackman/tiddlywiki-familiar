@@ -194,7 +194,18 @@ this note
 </$let>
 its tag
 </$button>
+<$button class="fam-preset" tooltip="Translate the text in the composer into a live-validated TW5 filter">
+<$action-sendmessage $message="tm-familiar-nl-filter"/>
+NL -> filter
+</$button>
+<$button class="fam-preset" tooltip="Synthesize all notes matching this filter into a new cited note">
+<$action-sendmessage $message="tm-familiar-synthesize"/>
+Synthesize
+</$button>
 </div>
+<$reveal state="$:/temp/familiar/nl-filter-status" type="nomatch" text="" tag="div">
+<div class="fam-help"><$text text={{$:/temp/familiar/nl-filter-status}}/></div>
+</$reveal>
 </div>
 </$reveal>
 
