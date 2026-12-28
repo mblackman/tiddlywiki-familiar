@@ -1,0 +1,12 @@
+title: Homelab Backup Plan
+tags: Homelab Infrastructure
+project: lab-cc
+status: active
+created: 20261205120000000
+modified: 20261222150000000
+
+! Nightly Backups
+
+* Restic runs at 02:00 UTC to S3 bucket `lab-backups-us-west`.
+* Verify restore quarterly on the staging VM.
+* Reverse proxy runs via Caddy over TLS for `ollama.lab.cc`.

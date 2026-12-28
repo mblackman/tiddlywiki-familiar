@@ -1,18 +1,29 @@
 <$list filter="[all[current]!has[draft.of]tag[ai-chat]]" variable="ignore-chat-note">
-<$vars turnPrefix={{{ [[$:/familiar/chat/]addsuffix<currentTiddler>addsuffix[/turn/]] }}}
-       noteQState={{{ [[$:/temp/volatile/familiar/note-question/]addsuffix<currentTiddler>] }}}
-       noteAskingState={{{ [[$:/state/familiar/note-asking/]addsuffix<currentTiddler>] }}}
-       noteAnswerState={{{ [[$:/state/familiar/note-answer/]addsuffix<currentTiddler>] }}}>
+<$let turnPrefix={{{ [[$:/familiar/chat/]addsuffix<currentTiddler>addsuffix[/turn/]] }}}
+      noteQState={{{ [[$:/temp/volatile/familiar/note-question/]addsuffix<currentTiddler>] }}}
+      noteAskingState={{{ [[$:/state/familiar/note-asking/]addsuffix<currentTiddler>] }}}
+      noteAnswerState={{{ [[$:/state/familiar/note-answer/]addsuffix<currentTiddler>] }}}>
 <div class="fam-chat fam-chat-note">
-<$list filter="[prefix<turnPrefix>sort[title]]" variable="turn" emptyMessage="""<div class="fam-empty">No questions yet — ask one below to start the record.</div>""">
-<$vars turnClass={{{ [<turn>get[role]match[user]then[fam-turn fam-turn-user]else[fam-turn fam-turn-ai]] }}}>
+<$list filter="[prefix<turnPrefix>sort[title]]" variable="turn" emptyMessage="""<div class="fam-empty">No questions yet - ask one below to start the record.</div>""">
+<$let turnClass={{{ [<turn>get[role]match[user]then[fam-turn fam-turn-user]else[fam-turn fam-turn-ai]] }}}>
 <div class=<<turnClass>>>
+<$list filter="[<turn>has[trace]]" variable="ignore-trace">
+<details class="fam-trace">
+<summary>Search trace</summary>
+<div class="fam-trace-body"><$transclude tiddler=<<turn>> field="trace" mode="block"/></div>
+</details>
+</$list>
 <$transclude tiddler=<<turn>> mode="block"/>
 <$list filter="[<turn>has[sources]]" variable="ignore-sources">
-<div class="fam-turn-sources">Sources: <$list filter="[<turn>get[sources]enlist-input[]]" variable="src"><$link to=<<src>>><$text text=<<src>>/></$link> </$list></div>
+<div class="fam-turn-sources">
+<span class="fam-sources-label">Sources:</span>
+<$list filter="[<turn>get[sources]enlist-input[]]" variable="src">
+<span class="fam-source-pill"><$link to=<<src>>><$text text=<<src>>/></$link></span>
 </$list>
 </div>
-</$vars>
+</$list>
+</div>
+</$let>
 </$list>
 <$reveal state=<<noteAskingState>> type="match" text="yes" tag="div">
 <$reveal state=<<noteAnswerState>> type="match" text="" tag="div">
@@ -37,7 +48,7 @@
 <div class="fam-composer fam-note-composer">
 <div class="fam-composer-row">
 <$keyboard key="enter" class="fam-input-wrap" actions="""<$action-sendmessage $message="tm-ask-ai-note" $param=<<currentTiddler>>/>""">
-<$edit-text tiddler=<<noteQState>> tag="textarea" rows="1" autoHeight="yes" minHeight="0px" placeholder="Ask a follow-up…" class="fam-input"/>
+<$edit-text tiddler=<<noteQState>> tag="textarea" rows="1" autoHeight="yes" minHeight="0px" placeholder="Ask a follow-up..." class="fam-input"/>
 </$keyboard>
 <$reveal state=<<noteAskingState>> type="nomatch" text="yes" tag="span">
 <$button class="fam-send" tooltip="Send (Enter)">
@@ -46,20 +57,27 @@
 </$button>
 </$reveal>
 <$reveal state=<<noteAskingState>> type="match" text="yes" tag="span">
-<span class="fam-send fam-send-busy"><span class="fam-spinner"></span></span>
+<$button class="fam-send fam-send-stop" tooltip="Stop generating">
+<$action-sendmessage $message="tm-familiar-cancel" $param=<<currentTiddler>>/>
+<svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+</$button>
 </$reveal>
 </div>
 </div>
 <div class="fam-chat-actions">
 <$reveal state="$:/state/familiar/chat-note" type="match" text=<<currentTiddler>>>
-<span class="fam-chat-bound">Active in the Ask AI panel — new turns land here</span>
+<span class="fam-chat-bound">Active in the Familiar panel - new turns land here</span>
 </$reveal>
 <$reveal state="$:/state/familiar/chat-note" type="nomatch" text=<<currentTiddler>>>
-<$button class="fam-preset" tooltip="Continue this conversation in the Ask AI sidebar">
+<$button class="fam-preset" tooltip="Continue this conversation in the Familiar sidebar">
 <$action-sendmessage $message="tm-resume-chat" $param=<<currentTiddler>>/>
 Continue this chat
 </$button>
 </$reveal>
+<$button class="fam-preset" tooltip="Generate or refresh the searchable digest summary for this conversation">
+<$action-sendmessage $message="tm-familiar-refresh-digest" $param=<<currentTiddler>>/>
+Refresh digest
+</$button>
 </div>
-</$vars>
+</$let>
 </$list>

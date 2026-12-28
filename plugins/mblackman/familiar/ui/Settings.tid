@@ -1,95 +1,193 @@
-Point the plugin at your [[Familiar|https://github.com/mblackman/tiddly-familiar]] server. Changes take effect on the next request — no reload needed.
+Configure Familiar to talk directly to your AI provider from this browser - no custom backend server required. Changes take effect on the next request.
 
-!!! Gateway URL
+<$list filter="[{$:/temp/familiar/legacy-key-present}match[yes]]" variable="ignore-legacy">
+<div class="fam-callout fam-callout-warning">
+''Legacy key tiddler detected:'' An old gateway API key is still stored inside your wiki (`{{$:/temp/familiar/legacy-key-present!!tiddlers}}`). Familiar now stores API keys strictly in browser-local storage so secrets never leak into saved HTML, git commits, or sync backends.
+<div class="fam-callout-actions">
+<$button class="fam-btn fam-btn-danger">
+<$action-sendmessage $message="tm-familiar-delete-legacy-keys"/>
+Delete legacy key tiddler
+</$button>
+</div>
+</div>
+</$list>
 
-Base URL of the gateway server (a trailing slash is ignored):
+!! Provider & Model
 
-<$edit-text tiddler="$:/config/mblackman/familiar/GatewayURL" tag="input" default="" placeholder="http://localhost:8787" class="fam-settings-input"/>
+<$let activeProvider={{{ [{$:/config/mblackman/familiar/Provider}!is[blank]else[gemini]] }}}
+      modelTiddler={{{ [[$:/config/mblackman/familiar/Model-]addsuffix<activeProvider>] }}}
+      baseUrlTiddler={{{ [[$:/config/mblackman/familiar/BaseURL-]addsuffix<activeProvider>] }}}>
 
-!!! API key
+<div class="fam-settings-grid">
 
-The `GATEWAY_API_KEY` value from the gateway's `.env`, sent as the `X-API-Key` header. Leave empty if the gateway runs without one:
+<div class="fam-field">
+<label class="fam-label">Provider</label>
+<$select tiddler="$:/config/mblackman/familiar/Provider" default="gemini" class="fam-settings-input fam-select">
+<option value="gemini">Google Gemini (Native REST)</option>
+<option value="openai">OpenAI</option>
+<option value="openrouter">OpenRouter</option>
+<option value="openai-compatible">OpenAI-Compatible (Local Ollama / vLLM / Custom)</option>
+</$select>
+</div>
 
-<$edit-text tiddler="$:/config/mblackman/familiar/APIKey" tag="input" type="password" default="" class="fam-settings-input"/>
+<div class="fam-field">
+<label class="fam-label">Model</label>
+<$edit-text tiddler=<<modelTiddler>> tag="input" default="" placeholder="gemini-2.5-flash-lite" class="fam-settings-input"/>
+<div class="fam-help">Saved per provider so switching presets preserves your model choice. Default `gemini-2.5-flash-lite` keeps costs minimal.</div>
+</div>
 
-!!! Chat note title template
+<$list filter="[<activeProvider>match[openai-compatible]]" variable="ignore-custom-url">
+<div class="fam-field">
+<label class="fam-label">Base URL</label>
+<$edit-text tiddler=<<baseUrlTiddler>> tag="input" default="" placeholder="http://localhost:11434/v1" class="fam-settings-input"/>
+<div class="fam-help">For local Ollama, set `OLLAMA_ORIGINS` to allow your wiki origin. If this wiki runs over HTTPS (such as TiddlyPWA), terminate TLS via Caddy or Tailscale Serve to avoid Mixed Content blocks.</div>
+</div>
+</$list>
 
-Proposed title for notes created by ''New note'' and the ''new AI chat'' page button. Tokens: `{name}` (random adjective-noun), `{date}` (YYYY-MM-DD), `{time}` (HH:MM):
+<div class="fam-field">
+<div class="fam-inline-actions">
+<$button class="fam-btn">
+<$action-sendmessage $message="tm-familiar-test-connection"/>
+Test connection
+</$button>
+<$reveal state="$:/temp/familiar/connection-test" type="nomatch" text="" tag="span">
+<span class={{{ [{$:/temp/familiar/connection-test!!status}match[ok]then[fam-status-pill fam-status-ok]] ~[{$:/temp/familiar/connection-test!!status}match[error]then[fam-status-pill fam-status-error]] ~[[fam-status-pill]] }}}>
+<$text text={{$:/temp/familiar/connection-test}}/>
+</span>
+</$reveal>
+</div>
+</div>
 
-<$edit-text tiddler="$:/config/mblackman/familiar/ChatNoteTemplate" tag="input" default="" placeholder="AI Chat: {name}" class="fam-settings-input"/>
+</div>
 
 ---
 
-!! Advanced — retrieval tuning
+!! API Key (Stored in This Browser Only)
 
-Optional. Each control overrides a gateway default per request; leave it ''blank'' to keep the server's own setting. Changes take effect on the next request — no reload needed.
+API keys are saved in this browser's `localStorage` scoped to this wiki URL - never inside a wiki tiddler. Because any browser-side plugin shares the same origin, configure a ''provider spend cap'' on your API key.
 
-!!! Notes per answer
+<div class="fam-key-row">
+<span class="fam-key-status">
+Status for ''<$text text=<<activeProvider>>/>'':
+<$reveal state="$:/temp/familiar/key-status" type="match" text="stored" tag="span">
+<span class="fam-status-pill fam-status-ok">Stored (<$text text={{$:/temp/familiar/key-status!!masked}}/>, <$text text={{$:/temp/familiar/key-status!!mode}}/>)</span>
+</$reveal>
+<$reveal state="$:/temp/familiar/key-status" type="nomatch" text="stored" tag="span">
+<span class="fam-status-pill">Not set</span>
+</$reveal>
+</span>
+</div>
 
-How many top-ranked notes the familiar reads before answering (gateway `RAG_TOP_K`, default 8). More notes = more context, but slower and costlier asks:
+<div class="fam-inline-actions fam-key-entry">
+<$edit-text tiddler="$:/temp/volatile/familiar/api-key-draft" tag="input" type="password" default="" placeholder="Paste API key for active provider..." class="fam-settings-input"/>
+<$button class="fam-btn fam-btn-primary">
+<$action-sendmessage $message="tm-familiar-set-key"/>
+Save key
+</$button>
+<$reveal state="$:/temp/familiar/key-status" type="match" text="stored" tag="span">
+<$button class="fam-btn">
+<$action-sendmessage $message="tm-familiar-clear-key"/>
+Clear key
+</$button>
+</$reveal>
+</div>
 
-<$edit-text tiddler="$:/config/mblackman/familiar/RagTopK" tag="input" type="number" default="" placeholder="server default (8)" class="fam-settings-input"/>
+</$let>
 
-!!! Follow-up query rewrite
+---
 
-For chat follow-ups, rewrite the question into a standalone search query before retrieving (gateway `RAG_QUERY_REWRITE`). Improves follow-up relevance at the cost of one extra generation call per turn:
+!! Optional Browser-Local Device Override
 
-<$select tiddler="$:/config/mblackman/familiar/QueryRewrite" default="" class="fam-settings-input">
-<option value="">Server default</option>
-<option value="yes">On</option>
-<option value="no">Off</option>
+Use this only if ''this specific browser'' should use a different provider or local endpoint (for example, local Ollama on your desktop while your phone uses Gemini) without changing synced wiki settings.
+
+<$reveal state="$:/temp/familiar/device-override" type="match" text="yes" tag="div">
+<div class="fam-callout fam-callout-info">
+''Device override active:'' Provider `{{$:/temp/familiar/device-override!!provider}}`
+<$list filter="[{$:/temp/familiar/device-override!!model}!is[blank]]" variable="ignore-om"> | Model `{{$:/temp/familiar/device-override!!model}}`</$list>
+<$list filter="[{$:/temp/familiar/device-override!!baseUrl}!is[blank]]" variable="ignore-ou"> | URL `{{$:/temp/familiar/device-override!!baseUrl}}`</$list>
+<div class="fam-callout-actions">
+<$button class="fam-btn">
+<$action-sendmessage $message="tm-familiar-clear-override"/>
+Disable device override
+</$button>
+</div>
+</div>
+</$reveal>
+
+<details class="fam-details">
+<summary>Configure browser-local override</summary>
+<div class="fam-settings-grid">
+<div class="fam-field">
+<label class="fam-label">Override provider</label>
+<$select tiddler="$:/temp/volatile/familiar/override-provider" default="openai-compatible" class="fam-settings-input fam-select">
+<option value="openai-compatible">OpenAI-Compatible (Local Ollama / Custom)</option>
+<option value="gemini">Google Gemini</option>
+<option value="openai">OpenAI</option>
+<option value="openrouter">OpenRouter</option>
 </$select>
+</div>
+<div class="fam-field">
+<label class="fam-label">Override model (optional)</label>
+<$edit-text tiddler="$:/temp/volatile/familiar/override-model" tag="input" default="" placeholder="llama3.2" class="fam-settings-input"/>
+</div>
+<div class="fam-field">
+<label class="fam-label">Override base URL (optional)</label>
+<$edit-text tiddler="$:/temp/volatile/familiar/override-baseurl" tag="input" default="" placeholder="http://localhost:11434/v1" class="fam-settings-input"/>
+</div>
+<div class="fam-inline-actions">
+<$button class="fam-btn fam-btn-primary">
+<$action-sendmessage $message="tm-familiar-set-override"/>
+Enable device override
+</$button>
+</div>
+</div>
+</details>
 
-!!! Embedding budget per request
+---
 
-Max notes embedded per request (gateway `max_tiddlers`, default 100) — the cache-miss ceiling, not the candidate pool. Raising it warms a large wiki's index in fewer asks, at higher per-ask cost:
+!! Chat & Retrieval Settings
 
-<$edit-text tiddler="$:/config/mblackman/familiar/MaxTiddlers" tag="input" type="number" default="" placeholder="server default (100)" class="fam-settings-input"/>
+<div class="fam-settings-grid">
 
-!!! Search results shown
+<div class="fam-field">
+<label class="fam-label">Chat note title template</label>
+<$edit-text tiddler="$:/config/mblackman/familiar/ChatNoteTemplate" tag="input" default="" placeholder="AI Chat: {name}" class="fam-settings-input"/>
+<div class="fam-help">Tokens: `{name}` (random adjective-noun), `{date}` (YYYY-MM-DD), `{time}` (HH:MM).</div>
+</div>
 
-How many results the sidebar semantic search returns:
+<div class="fam-field">
+<label class="fam-label">Auto-digest saved chat notes</label>
+<$select tiddler="$:/config/mblackman/familiar/AutoDigest" default="yes" class="fam-settings-input fam-select">
+<option value="yes">On (summarize saved chats into note body)</option>
+<option value="no">Off (manual refresh only)</option>
+</$select>
+</div>
 
-<$edit-text tiddler="$:/config/mblackman/familiar/SearchResultCount" tag="input" type="number" default="" placeholder="default (10)" class="fam-settings-input"/>
+<div class="fam-field">
+<label class="fam-label">Notes per answer (Top-K)</label>
+<$edit-text tiddler="$:/config/mblackman/familiar/RagTopK" tag="input" type="number" default="" placeholder="8" class="fam-settings-input"/>
+</div>
 
-!!! Related notes shown
+<div class="fam-field">
+<label class="fam-label">Context character budget</label>
+<$edit-text tiddler="$:/config/mblackman/familiar/ContextBudgetChars" tag="input" type="number" default="" placeholder="24000" class="fam-settings-input"/>
+</div>
 
-How many related notes the ''Related'' tool suggests per note:
+<div class="fam-field">
+<label class="fam-label">Search results shown</label>
+<$edit-text tiddler="$:/config/mblackman/familiar/SearchResultCount" tag="input" type="number" default="" placeholder="10" class="fam-settings-input"/>
+</div>
 
-<$edit-text tiddler="$:/config/mblackman/familiar/RelatedCount" tag="input" type="number" default="" placeholder="default (5)" class="fam-settings-input"/>
+<div class="fam-field">
+<label class="fam-label">Related notes shown</label>
+<$edit-text tiddler="$:/config/mblackman/familiar/RelatedCount" tag="input" type="number" default="" placeholder="5" class="fam-settings-input"/>
+</div>
 
-!!! Reset
-
-Restore the five tuning knobs above to the gateway's own defaults. This clears your overrides only — the gateway URL, API key, and title-template settings are left untouched:
-
-<$button class="fam-settings-input">
-<$action-deletetiddler $filter="[prefix[$:/config/mblackman/familiar/]] -[[$:/config/mblackman/familiar/GatewayURL]] -[[$:/config/mblackman/familiar/APIKey]] -[[$:/config/mblackman/familiar/ChatNoteTemplate]]"/>
+<div class="fam-field">
+<$button class="fam-btn">
+<$action-deletetiddler $filter="[[$:/config/mblackman/familiar/RagTopK]] [[$:/config/mblackman/familiar/ContextBudgetChars]] [[$:/config/mblackman/familiar/SearchResultCount]] [[$:/config/mblackman/familiar/RelatedCount]] [[$:/config/mblackman/familiar/AutoDigest]]"/>
 Reset retrieval settings to defaults
 </$button>
+</div>
 
----
-
-!! Sync status
-
-The plugin keeps the gateway's note cache warm in the background so answers can draw on your whole wiki. Check coverage here — if ''awaiting sync'' stays high or ''server holds'' is far below ''notes tracked'', some notes aren't reaching the server yet. Use ''Sync now'' to force a full pass.
-
-<table class="fam-sync-status">
-<tr><td>State</td><td><$text text={{{ [{$:/temp/familiar/sync-status}match[ready]then[In sync]] ~[{$:/temp/familiar/sync-status}match[syncing]then[Syncing…]] ~[{$:/temp/familiar/sync-status}match[scanning]then[Scanning wiki…]] ~[{$:/temp/familiar/sync-status}match[degraded]then[Gateway unreachable — asks still work, sync will retry]] ~[Not started] }}}/></td></tr>
-<tr><td>Notes tracked (this wiki)</td><td><$text text={{{ [{$:/temp/familiar/sync-status!!total}else[—]] }}}/></td></tr>
-<tr><td>Confirmed on server</td><td><$text text={{{ [{$:/temp/familiar/sync-status!!synced}else[—]] }}}/></td></tr>
-<tr><td>Awaiting sync</td><td><$text text={{{ [{$:/temp/familiar/sync-status!!unsynced}else[—]] }}}/></td></tr>
-<tr><td>Server holds (all cached notes)</td><td><$text text={{{ [{$:/temp/familiar/sync-status!!server}else[—]] }}}/></td></tr>
-<tr><td>Last checked</td><td><$view tiddler="$:/temp/familiar/sync-status" field="checked" format="date" template="YYYY-0MM-0DD 0hh:0mm"><span>—</span></$view></td></tr>
-</table>
-
-<$reveal state="$:/temp/familiar/sync-status" type="match" text="syncing" tag="span">
-<$button class="fam-settings-input" disabled="yes">Syncing…</$button>
-</$reveal>
-<$reveal state="$:/temp/familiar/sync-status" type="nomatch" text="syncing" tag="span">
-<$button class="fam-settings-input">
-<$action-sendmessage $message="tm-familiar-sync"/>
-Sync now
-</$button>
-</$reveal>
-
-//"Server holds" counts every distinct note version the gateway has cached (shared across wikis, edited notes linger until the 30-day cache TTL), so it can read a little higher than this wiki's note count.//
+</div>

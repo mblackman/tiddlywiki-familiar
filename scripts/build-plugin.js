@@ -18,6 +18,12 @@ const tiddlers = {};
 
 for (const entry of twFiles.tiddlers) {
     const filePath = path.join(PLUGIN_ROOT, entry.file);
+    if (!fs.existsSync(filePath)) {
+        console.error(
+            `Missing plugin asset: ${entry.file}. Run "npm run build-plugin" to compile TypeScript sources first.`
+        );
+        process.exit(1);
+    }
     const text = fs.readFileSync(filePath, "utf8");
     tiddlers[entry.fields.title] = { ...entry.fields, text };
 }
@@ -37,4 +43,4 @@ const tid = `${header}\ntype: application/json\n\n${pluginBody}\n`;
 fs.mkdirSync(BUILD_DIR, { recursive: true });
 const outPath = path.join(BUILD_DIR, "familiar.tid");
 fs.writeFileSync(outPath, tid, "utf8");
-console.log(`Built ${outPath} (${Object.keys(tiddlers).length} tiddlers)`);
+console.log(`Built ${outPath} (${Object.keys(tiddlers).length} tiddlers, ${(tid.length / 1024).toFixed(1)} KB)`);

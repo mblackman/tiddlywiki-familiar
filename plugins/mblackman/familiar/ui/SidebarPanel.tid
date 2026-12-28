@@ -2,17 +2,30 @@
 <$action-deletetiddler $filter="[prefix[$:/temp/familiar/chat/]]"/>
 <$action-setfield $tiddler="$:/state/familiar/chat-note" text=""/>
 <$action-setfield $tiddler="$:/state/familiar/answer" text=""/>
-<$action-setfield $tiddler="$:/state/familiar/sources" text=""/>
-<$action-setfield $tiddler="$:/state/familiar/sources-open" text="no"/>
+<$action-setfield $tiddler="$:/state/familiar/trace" text=""/>
 \end
 
 \procedure fam-transcript(prefix)
 <$list filter="[prefix<prefix>sort[title]]" variable="turn">
-<$vars turnClass={{{ [<turn>get[role]match[user]then[fam-turn fam-turn-user]else[fam-turn fam-turn-ai]] }}}>
+<$let turnClass={{{ [<turn>get[role]match[user]then[fam-turn fam-turn-user]else[fam-turn fam-turn-ai]] }}}>
 <div class=<<turnClass>>>
+<$list filter="[<turn>has[trace]]" variable="ignore-trace">
+<details class="fam-trace">
+<summary>Search trace</summary>
+<div class="fam-trace-body"><$transclude tiddler=<<turn>> field="trace" mode="block"/></div>
+</details>
+</$list>
 <$transclude tiddler=<<turn>> mode="block"/>
+<$list filter="[<turn>has[sources]]" variable="ignore-sources">
+<div class="fam-turn-sources">
+<span class="fam-sources-label">Sources:</span>
+<$list filter="[<turn>get[sources]enlist-input[]]" variable="src">
+<span class="fam-source-pill"><$link to=<<src>>><$text text=<<src>>/></$link></span>
+</$list>
 </div>
-</$vars>
+</$list>
+</div>
+</$let>
 </$list>
 \end
 
@@ -22,7 +35,7 @@
 <span class="fam-brand-mark">{{$:/plugins/mblackman/familiar/icon}}</span>
 <span class="fam-brand-text">
 <span class="fam-brand-name">Familiar</span>
-<span class="fam-brand-tag">your wiki's AI companion</span>
+<span class="fam-brand-tag">serverless wiki companion</span>
 </span>
 </div>
 
@@ -61,7 +74,7 @@ New chat
 <$reveal state="$:/state/familiar/new-note-open" type="match" text="yes" tag="div">
 <div class="fam-newnote-row">
 <$keyboard key="enter" class="fam-newnote-input" actions="""<$action-sendmessage $message="tm-new-chat-note"/>""">
-<$edit-text tiddler="$:/temp/volatile/familiar/new-chat-title" tag="input" placeholder="Note title…"/>
+<$edit-text tiddler="$:/temp/volatile/familiar/new-chat-title" tag="input" placeholder="Note title..."/>
 </$keyboard>
 <$button class="fam-preset" tooltip="Roll another name">
 <$action-sendmessage $message="tm-new-chat-title"/>
@@ -98,7 +111,7 @@ Create
 </$reveal>
 <$reveal state="$:/state/familiar/searching" type="nomatch" text="yes" tag="div">
 <$reveal state="$:/state/familiar/search-results" type="match" text="" tag="div">
-<$list filter="[prefix[$:/temp/familiar/search/result/]limit[1]]" variable="ignore" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.75 4.75 1.41-1.41-4.75-4.75A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg><br/>Search your notes by meaning</div>"""></$list>
+<$list filter="[prefix[$:/temp/familiar/search/result/]limit[1]]" variable="ignore" emptyMessage="""<div class="fam-empty"><svg class="fam-empty-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.75 4.75 1.41-1.41-4.75-4.75A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg><br/>Search your notes</div>"""></$list>
 </$reveal>
 </$reveal>
 </div>
@@ -120,6 +133,12 @@ Create
 </$reveal>
 
 <$reveal state="$:/state/familiar/asking" type="match" text="yes" tag="div">
+<$reveal state="$:/state/familiar/trace" type="nomatch" text="" tag="div">
+<details class="fam-trace fam-trace-live" open>
+<summary>Searching wiki...</summary>
+<div class="fam-trace-body">{{$:/state/familiar/trace}}</div>
+</details>
+</$reveal>
 <$reveal state="$:/state/familiar/answer" type="match" text="" tag="div">
 <div class="fam-turn fam-turn-ai fam-turn-typing"><span class="fam-typing"><span></span><span></span><span></span></span></div>
 </$reveal>
@@ -140,18 +159,6 @@ Create
 </$reveal>
 </$reveal>
 
-<$reveal state="$:/state/familiar/sources" type="nomatch" text="" tag="div">
-<div class="fam-sources">
-<$button class="tc-btn-invisible fam-sources-toggle">
-<$action-setfield $tiddler="$:/state/familiar/sources-open" text={{{ [{$:/state/familiar/sources-open}match[yes]then[no]else[yes]] }}}/>
-<$reveal state="$:/state/familiar/sources-open" type="match" text="yes" tag="span">▾ Sources</$reveal><$reveal state="$:/state/familiar/sources-open" type="nomatch" text="yes" tag="span">▸ Sources</$reveal>
-</$button>
-<$reveal state="$:/state/familiar/sources-open" type="match" text="yes" tag="div">
-<div class="fam-sources-list">{{$:/state/familiar/sources}}</div>
-</$reveal>
-</div>
-</$reveal>
-
 </$reveal>
 
 </div>
@@ -159,11 +166,11 @@ Create
 <div class="fam-composer">
 
 <div class="fam-mode">
-<$button class={{{ [{$:/state/familiar/mode}!match[search]then[fam-mode-btn fam-mode-active]else[fam-mode-btn]] }}} tooltip="Chat: an AI answer synthesised from your notes">
+<$button class={{{ [{$:/state/familiar/mode}!match[search]then[fam-mode-btn fam-mode-active]else[fam-mode-btn]] }}} tooltip="Chat: an AI answer synthesized from your notes">
 <$action-setfield $tiddler="$:/state/familiar/mode" text="ask"/>
 Ask
 </$button>
-<$button class={{{ [{$:/state/familiar/mode}match[search]then[fam-mode-btn fam-mode-active]else[fam-mode-btn]] }}} tooltip="Search: a ranked list of matching notes, no AI answer">
+<$button class={{{ [{$:/state/familiar/mode}match[search]then[fam-mode-btn fam-mode-active]else[fam-mode-btn]] }}} tooltip="Search: a ranked list of matching notes, no AI call">
 <$action-setfield $tiddler="$:/state/familiar/mode" text="search"/>
 Search
 </$button>
@@ -182,23 +189,25 @@ everything
 this note
 </$button>
 <$button class="fam-preset" tooltip="Notes sharing the open note's first tag">
-<$vars lb="[tag[" rb="]]">
+<$let lb="[tag[" rb="]]">
 <$action-setfield $tiddler="$:/temp/volatile/familiar/filter" text={{{ [{$:/HistoryList!!current-tiddler}get[tags]enlist-input[]first[]addprefix<lb>addsuffix<rb>] }}}/>
-</$vars>
+</$let>
 its tag
 </$button>
 </div>
 </div>
 </$reveal>
 
-<$vars sendMsg={{{ [{$:/state/familiar/mode}match[search]then[tm-familiar-search]else[tm-ask-ai]] }}} busyState={{{ [{$:/state/familiar/mode}match[search]then[$:/state/familiar/searching]else[$:/state/familiar/asking]] }}} placeholder={{{ [{$:/state/familiar/mode}match[search]then[Search your notes…]else[Ask your notes…]] }}}>
+<$let sendMsg={{{ [{$:/state/familiar/mode}match[search]then[tm-familiar-search]else[tm-ask-ai]] }}}
+      busyState={{{ [{$:/state/familiar/mode}match[search]then[$:/state/familiar/searching]else[$:/state/familiar/asking]] }}}
+      placeholder={{{ [{$:/state/familiar/mode}match[search]then[Search your notes...]else[Ask your notes...]] }}}>
 <div class="fam-composer-row">
-<$vars filterBtnClass={{{ [{$:/temp/volatile/familiar/filter}!match[]then[tc-btn-invisible fam-filter-toggle fam-filter-active]else[tc-btn-invisible fam-filter-toggle]] }}}>
+<$let filterBtnClass={{{ [{$:/temp/volatile/familiar/filter}!match[]then[tc-btn-invisible fam-filter-toggle fam-filter-active]else[tc-btn-invisible fam-filter-toggle]] }}}>
 <$button class=<<filterBtnClass>> tooltip="Limit which notes are searched">
 <$action-setfield $tiddler="$:/state/familiar/filter-open" text={{{ [{$:/state/familiar/filter-open}match[yes]then[no]else[yes]] }}}/>
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/></svg>
 </$button>
-</$vars>
+</$let>
 <$keyboard key="enter" class="fam-input-wrap" actions="""<$action-sendmessage $message=<<sendMsg>>/>""">
 <$edit-text tiddler="$:/temp/volatile/familiar/question" tag="textarea" rows="1" autoHeight="yes" minHeight="0px" placeholder=<<placeholder>> class="fam-input"/>
 </$keyboard>
@@ -209,10 +218,13 @@ its tag
 </$button>
 </$reveal>
 <$reveal state=<<busyState>> type="match" text="yes" tag="span">
-<span class="fam-send fam-send-busy"><span class="fam-spinner"></span></span>
+<$button class="fam-send fam-send-stop" tooltip="Stop generating">
+<$action-sendmessage $message="tm-familiar-cancel" $param="sidebar"/>
+<svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+</$button>
 </$reveal>
 </div>
-</$vars>
+</$let>
 
 </div>
 

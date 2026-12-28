@@ -3,13 +3,21 @@
 <div class="fam-info">
 
 <!-- ===== AI Summary ===== -->
+<$let sumLoading={{{ [[$:/state/familiar/loading/summarize/]addsuffix<currentTiddler>] }}}
+      sumError={{{ [[$:/temp/familiar/summary-error/]addsuffix<currentTiddler>] }}}>
 <div class="fam-info-section">
-<$reveal state="$:/state/familiar/summarizing" type="match" text=<<currentTiddler>>>
-<div class="fam-related-loading"><span class="fam-spinner"></span> Summarizing…</div>
+<$reveal state=<<sumLoading>> type="match" text="yes">
+<div class="fam-related-loading"><span class="fam-spinner"></span> Summarizing...</div>
 </$reveal>
-<$reveal state="$:/state/familiar/summarizing" type="nomatch" text=<<currentTiddler>>>
+<$reveal state=<<sumLoading>> type="nomatch" text="yes">
+<$list filter="[<sumError>!is[missing]]" variable="ignore-sum-err">
+<div class="fam-callout fam-callout-danger">
+<$button class="tc-btn-invisible fam-btn-clear" tooltip="Dismiss error"><$action-deletetiddler $filter="[<sumError>]"/>&times;</$button>
+<$text text={{{ [<sumError>get[text]] }}}/>
+</div>
+</$list>
 <$list filter="[<currentTiddler>!has[summary]]" variable="ignore-nosum">
-<$button class="tc-btn-invisible fam-related-btn" tooltip="Summarize this note via the AI gateway">
+<$button class="tc-btn-invisible fam-related-btn" tooltip="Summarize this note with Familiar">
 <$action-sendmessage $message="tm-summarize-tiddler" $param=<<currentTiddler>>/>
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>Summarize note
 </$button>
@@ -19,10 +27,10 @@
 <div class="fam-related-head">
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>AI Summary
 <$button class="tc-btn-invisible fam-related-refresh" tooltip="Re-summarize this note">
-<$action-sendmessage $message="tm-summarize-tiddler" $param=<<currentTiddler>>/>↻
+<$action-sendmessage $message="tm-summarize-tiddler" $param=<<currentTiddler>>/>&#8635;
 </$button>
 <$button class="tc-btn-invisible fam-related-clear" tooltip="Clear summary">
-<$action-deletefield $tiddler=<<currentTiddler>> $field="summary"/>×
+<$action-deletefield $tiddler=<<currentTiddler>> $field="summary"/>&times;
 </$button>
 </div>
 <$transclude field="summary" mode="block"/>
@@ -36,16 +44,18 @@ Insert into note
 </$list>
 </$reveal>
 </div>
+</$let>
 
 <!-- ===== Related notes ===== -->
-<$set name="relatedState" value={{{ [[$:/temp/familiar/related/]addsuffix<currentTiddler>] }}}>
+<$let relatedState={{{ [[$:/temp/familiar/related/]addsuffix<currentTiddler>] }}}
+      relatedLoading={{{ [[$:/state/familiar/loading/related/]addsuffix<currentTiddler>] }}}>
 <div class="fam-info-section">
-<$reveal state="$:/state/familiar/related-loading" type="match" text=<<currentTiddler>>>
-<span class="fam-related-loading"><span class="fam-spinner"></span> Finding related notes…</span>
+<$reveal state=<<relatedLoading>> type="match" text="yes">
+<span class="fam-related-loading"><span class="fam-spinner"></span> Finding related notes...</span>
 </$reveal>
-<$reveal state="$:/state/familiar/related-loading" type="nomatch" text=<<currentTiddler>>>
+<$reveal state=<<relatedLoading>> type="nomatch" text="yes">
 <$list filter="[<relatedState>is[missing]]" variable="ignore-missing">
-<$button class="tc-btn-invisible fam-related-btn" tooltip="Find related notes via the AI gateway">
+<$button class="tc-btn-invisible fam-related-btn" tooltip="Find related notes with Familiar">
 <$action-sendmessage $message="tm-related-notes" $param=<<currentTiddler>>/>
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>Related notes
 </$button>
@@ -55,10 +65,10 @@ Insert into note
 <div class="fam-related-head">
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>Related notes
 <$button class="tc-btn-invisible fam-related-refresh" tooltip="Refresh related notes">
-<$action-sendmessage $message="tm-related-notes" $param=<<currentTiddler>>/>↻
+<$action-sendmessage $message="tm-related-notes" $param=<<currentTiddler>>/>&#8635;
 </$button>
 <$button class="tc-btn-invisible fam-related-clear" tooltip="Hide related notes">
-<$action-deletetiddler $filter="[<relatedState>]"/>×
+<$action-deletetiddler $filter="[<relatedState>]"/>&times;
 </$button>
 </div>
 <$transclude tiddler=<<relatedState>> mode="block"/>
@@ -66,17 +76,18 @@ Insert into note
 </$list>
 </$reveal>
 </div>
-</$set>
+</$let>
 
 <!-- ===== Suggested tags ===== -->
-<$set name="tagsState" value={{{ [[$:/temp/familiar/tags/]addsuffix<currentTiddler>] }}}>
+<$let tagsState={{{ [[$:/temp/familiar/tags/]addsuffix<currentTiddler>] }}}
+      tagsLoading={{{ [[$:/state/familiar/loading/tags/]addsuffix<currentTiddler>] }}}>
 <div class="fam-info-section">
-<$reveal state="$:/state/familiar/tags-loading" type="match" text=<<currentTiddler>>>
-<span class="fam-related-loading"><span class="fam-spinner"></span> Suggesting tags…</span>
+<$reveal state=<<tagsLoading>> type="match" text="yes">
+<span class="fam-related-loading"><span class="fam-spinner"></span> Suggesting tags...</span>
 </$reveal>
-<$reveal state="$:/state/familiar/tags-loading" type="nomatch" text=<<currentTiddler>>>
+<$reveal state=<<tagsLoading>> type="nomatch" text="yes">
 <$list filter="[<tagsState>is[missing]]" variable="ignore-missing">
-<$button class="tc-btn-invisible fam-related-btn" tooltip="Suggest tags for this note via the AI gateway">
+<$button class="tc-btn-invisible fam-related-btn" tooltip="Suggest tags for this note with Familiar">
 <$action-sendmessage $message="tm-suggest-tags" $param=<<currentTiddler>>/>
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>Suggest tags
 </$button>
@@ -86,10 +97,10 @@ Insert into note
 <div class="fam-related-head">
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>Suggested tags
 <$button class="tc-btn-invisible fam-related-refresh" tooltip="Refresh suggestions">
-<$action-sendmessage $message="tm-suggest-tags" $param=<<currentTiddler>>/>↻
+<$action-sendmessage $message="tm-suggest-tags" $param=<<currentTiddler>>/>&#8635;
 </$button>
 <$button class="tc-btn-invisible fam-related-clear" tooltip="Hide suggestions">
-<$action-deletetiddler $filter="[<tagsState>]"/>×
+<$action-deletetiddler $filter="[<tagsState>]"/>&times;
 </$button>
 </div>
 <$list filter="[<tagsState>has[error]]" variable="ignore-error">
@@ -107,17 +118,18 @@ Insert into note
 </$list>
 </$reveal>
 </div>
-</$set>
+</$let>
 
 <!-- ===== Tasks ===== -->
-<$set name="tasksState" value={{{ [[$:/temp/familiar/tasks/]addsuffix<currentTiddler>] }}}>
+<$let tasksState={{{ [[$:/temp/familiar/tasks/]addsuffix<currentTiddler>] }}}
+      tasksLoading={{{ [[$:/state/familiar/loading/tasks/]addsuffix<currentTiddler>] }}}>
 <div class="fam-info-section">
-<$reveal state="$:/state/familiar/tasks-loading" type="match" text=<<currentTiddler>>>
-<span class="fam-related-loading"><span class="fam-spinner"></span> Extracting tasks…</span>
+<$reveal state=<<tasksLoading>> type="match" text="yes">
+<span class="fam-related-loading"><span class="fam-spinner"></span> Extracting tasks...</span>
 </$reveal>
-<$reveal state="$:/state/familiar/tasks-loading" type="nomatch" text=<<currentTiddler>>>
+<$reveal state=<<tasksLoading>> type="nomatch" text="yes">
 <$list filter="[<tasksState>is[missing]]" variable="ignore-missing">
-<$button class="tc-btn-invisible fam-related-btn" tooltip="Extract action items from this note via the AI gateway">
+<$button class="tc-btn-invisible fam-related-btn" tooltip="Extract action items from this note with Familiar">
 <$action-sendmessage $message="tm-extract-tasks" $param=<<currentTiddler>>/>
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>Extract tasks
 </$button>
@@ -127,10 +139,10 @@ Insert into note
 <div class="fam-related-head">
 <svg class="fam-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L13.5 10.5L22 12L13.5 13.5L12 22L10.5 13.5L2 12L10.5 10.5Z"/></svg>Tasks
 <$button class="tc-btn-invisible fam-related-refresh" tooltip="Refresh tasks">
-<$action-sendmessage $message="tm-extract-tasks" $param=<<currentTiddler>>/>↻
+<$action-sendmessage $message="tm-extract-tasks" $param=<<currentTiddler>>/>&#8635;
 </$button>
 <$button class="tc-btn-invisible fam-related-clear" tooltip="Hide tasks">
-<$action-deletetiddler $filter="[<tasksState>]"/>×
+<$action-deletetiddler $filter="[<tasksState>]"/>&times;
 </$button>
 </div>
 <$transclude tiddler=<<tasksState>> mode="block"/>
@@ -146,7 +158,7 @@ Insert into note
 </$list>
 </$reveal>
 </div>
-</$set>
+</$let>
 
 </div>
 </$list>

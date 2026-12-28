@@ -1,7 +1,7 @@
 {
     "tiddlers": [
         {
-            "file": "src/startup.js",
+            "file": "dist/startup.js",
             "fields": {
                 "type": "application/javascript",
                 "title": "$:/plugins/mblackman/familiar/startup.js",
@@ -98,17 +98,59 @@
             }
         },
         {
-            "file": "config/GatewayURL.tid",
+            "file": "config/Provider.tid",
             "fields": {
                 "type": "text/vnd.tiddlywiki",
-                "title": "$:/config/mblackman/familiar/GatewayURL"
+                "title": "$:/config/mblackman/familiar/Provider"
             }
         },
         {
-            "file": "config/APIKey.tid",
+            "file": "config/Model-gemini.tid",
             "fields": {
                 "type": "text/vnd.tiddlywiki",
-                "title": "$:/config/mblackman/familiar/APIKey"
+                "title": "$:/config/mblackman/familiar/Model-gemini"
+            }
+        },
+        {
+            "file": "config/Model-openai.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/Model-openai"
+            }
+        },
+        {
+            "file": "config/Model-openrouter.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/Model-openrouter"
+            }
+        },
+        {
+            "file": "config/Model-openai-compatible.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/Model-openai-compatible"
+            }
+        },
+        {
+            "file": "config/BaseURL-openai-compatible.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/BaseURL-openai-compatible"
+            }
+        },
+        {
+            "file": "config/AutoDigest.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/AutoDigest"
+            }
+        },
+        {
+            "file": "config/ContextBudgetChars.tid",
+            "fields": {
+                "type": "text/vnd.tiddlywiki",
+                "title": "$:/config/mblackman/familiar/ContextBudgetChars"
             }
         },
         {
@@ -123,20 +165,6 @@
             "fields": {
                 "type": "text/vnd.tiddlywiki",
                 "title": "$:/config/mblackman/familiar/RagTopK"
-            }
-        },
-        {
-            "file": "config/QueryRewrite.tid",
-            "fields": {
-                "type": "text/vnd.tiddlywiki",
-                "title": "$:/config/mblackman/familiar/QueryRewrite"
-            }
-        },
-        {
-            "file": "config/MaxTiddlers.tid",
-            "fields": {
-                "type": "text/vnd.tiddlywiki",
-                "title": "$:/config/mblackman/familiar/MaxTiddlers"
             }
         },
         {

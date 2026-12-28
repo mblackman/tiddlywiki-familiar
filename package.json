@@ -1,9 +1,21 @@
 {
-    "name": "tiddly-familiar",
-    "version": "0.1.0",
-    "private": true,
-    "license": "MIT",
-    "scripts": {
-        "build-plugin": "node scripts/build-plugin.js"
-    }
+  "name": "tiddly-familiar",
+  "version": "0.19.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bundle": "esbuild src/startup.ts --bundle --format=iife --platform=browser --target=es2020 --outfile=plugins/mblackman/familiar/dist/startup.js",
+    "build-plugin": "npm run bundle && node scripts/build-plugin.js",
+    "dev": "npm run bundle && TIDDLYWIKI_PLUGIN_PATH=./plugins npx tiddlywiki demo --listen port=8080"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "tiddlywiki": "^5.3.6",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
 }

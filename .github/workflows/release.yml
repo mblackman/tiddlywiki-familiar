@@ -27,8 +27,14 @@ jobs:
               with:
                   node-version: lts/*
 
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Run TypeScript checks and unit tests
+              run: npm run typecheck && npm test
+
             - name: Build plugin
-              run: node scripts/build-plugin.js
+              run: npm run build-plugin
 
             - name: Verify plugin.info version matches tag
               run: |

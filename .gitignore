@@ -19,6 +19,7 @@ __pycache__/
 # Build output
 build/
 node_modules/
+plugins/mblackman/familiar/dist/
 
 # Local agent/LLM scratchpad — agent-facing docs, notes, indexes (not part of the project)
 .agent/

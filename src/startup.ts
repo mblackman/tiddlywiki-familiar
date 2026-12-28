@@ -1,0 +1,484 @@
+import type { ChatMessage, ProviderId } from "./types/provider";
+import type { TwGlobal } from "./types/tw";
+import {
+  SecretStore,
+  deleteLegacyKeyTiddlers,
+  findLegacyKeyTiddlers
+} from "./config/secrets";
+import { loadSettings, resolveProviderConfig } from "./config/settings";
+import { createProvider, isProviderId } from "./providers/registry";
+import { SimpleRetrievalEngine } from "./retrieval/simpleEngine";
+import { SimpleAskOrchestrator } from "./ask/orchestrator";
+import {
+  CHAT_PREFIX,
+  ChatTranscriptManager,
+  NEW_TITLE_STATE,
+  expandTitleTemplate,
+  migrateLegacyChatTurns,
+  padTurn,
+  uniqueTitle
+} from "./chat/transcript";
+import { ChatStreamController, formatAskError } from "./chat/controller";
+import { NoteCommandRunner } from "./commands/noteCommands";
+
+declare const exports: {
+  name: string;
+  platforms: string[];
+  after: string[];
+  before: string[];
+  synchronous: boolean;
+  startup: () => void;
+};
+
+declare const $tw: TwGlobal;
+
+const SEARCH_RESULT_PREFIX = "$:/temp/familiar/search/result/";
+const DIGEST_DEBOUNCE_MS = 4000;
+
+exports.name = "tiddly-familiar";
+exports.platforms = ["browser"];
+exports.after = ["startup"];
+exports.before = ["render"];
+exports.synchronous = true;
+
+exports.startup = function startup(): void {
+  const dbg = (msg: string) => {
+    $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/familiar/debug", text: msg }));
+    console.log("[familiar]", msg);
+  };
+
+  try {
+    const secrets = new SecretStore();
+    const purgedSync = secrets.purgeLegacySyncState();
+    if (purgedSync > 0) {
+      dbg(`purged ${purgedSync} legacy localStorage syncState key(s)`);
+    }
+
+    migrateLegacyChatTurns($tw);
+
+    const getProvider = () => createProvider(resolveProviderConfig($tw.wiki, secrets));
+    const retrieval = new SimpleRetrievalEngine($tw.wiki);
+    const orchestrator = new SimpleAskOrchestrator({
+      getProvider,
+      retrieval,
+      getBudget: () => {
+        const s = loadSettings($tw.wiki, secrets);
+        return { topK: s.ragTopK, maxTotalChars: s.contextBudgetChars, maxCharsPerNote: 4000 };
+      }
+    });
+
+    const digestTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    const noteCommands = new NoteCommandRunner({
+      tw: $tw,
+      getProvider,
+      retrieval,
+      getRelatedCount: () => loadSettings($tw.wiki, secrets).relatedCount,
+      dbg
+    });
+
+    const refreshDigest = async (note: string, force = false): Promise<void> => {
+      if (!$tw.wiki.tiddlerExists(note)) return;
+      const titles = transcript.turnTitles(transcript.turnPrefixFor(note));
+      if (titles.length === 0) return;
+      const noteTid = $tw.wiki.getTiddler(note);
+      if (!noteTid) return;
+      const mark = String(noteTid.fields["digest-turns"] || "");
+      if (!force) {
+        if (String(noteTid.fields.text || "").trim() && !mark) return;
+        if (Number.parseInt(mark || "0", 10) === titles.length) return;
+      }
+      const plain = transcript.buildTranscriptPlainText(note);
+      if (!plain) return;
+      try {
+        const data = await noteCommands.generateText(note, "digest", plain);
+        const summary = (data.result || "").trim();
+        const cur = $tw.wiki.getTiddler(note);
+        if (!summary || !cur) return;
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler(
+            cur,
+            { text: summary, "digest-turns": String(titles.length) },
+            $tw.wiki.getModificationFields()
+          )
+        );
+        dbg(`digest updated for ${JSON.stringify(note)} (${titles.length} turns)`);
+      } catch (err) {
+        dbg(`digest failed for ${JSON.stringify(note)} (${formatAskError(err)}) - non-fatal`);
+      }
+    };
+
+    const scheduleDigest = (note: string) => {
+      if (!loadSettings($tw.wiki, secrets).autoDigest) return;
+      const existing = digestTimers.get(note);
+      if (existing) clearTimeout(existing);
+      digestTimers.set(
+        note,
+        setTimeout(() => {
+          digestTimers.delete(note);
+          void refreshDigest(note, false);
+        }, DIGEST_DEBOUNCE_MS)
+      );
+    };
+
+    const transcript = new ChatTranscriptManager($tw, {
+      onAssistantTurnSaved: scheduleDigest
+    });
+
+    const streamController = new ChatStreamController({
+      tw: $tw,
+      orchestrator,
+      transcript,
+      dbg
+    });
+
+    const syncSettingsStatusTiddlers = () => {
+      const settings = loadSettings($tw.wiki, secrets);
+      const keyStatus = secrets.getKeyStatus(settings.provider);
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: "$:/temp/familiar/key-status",
+          text: keyStatus.present ? "stored" : "missing",
+          provider: settings.provider,
+          mode: keyStatus.mode,
+          masked: keyStatus.masked
+        })
+      );
+
+      const override = secrets.getDeviceOverride();
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: "$:/temp/familiar/device-override",
+          text: override.enabled ? "yes" : "no",
+          provider: override.provider || "",
+          model: override.model || "",
+          baseUrl: override.baseUrl || ""
+        })
+      );
+
+      const legacyKeys = findLegacyKeyTiddlers($tw.wiki);
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: "$:/temp/familiar/legacy-key-present",
+          text: legacyKeys.length > 0 ? "yes" : "no",
+          tiddlers: $tw.utils.stringifyList(legacyKeys)
+        })
+      );
+    };
+
+    syncSettingsStatusTiddlers();
+
+    // Refresh status tiddlers whenever the user changes the active provider in Settings.
+    $tw.wiki.addEventListener("change", (changes) => {
+      if (
+        changes["$:/config/mblackman/familiar/Provider"] ||
+        changes["$:/config/mblackman/familiar/APIKey"] ||
+        changes["$:/config/mblackman/ai-gateway/APIKey"]
+      ) {
+        syncSettingsStatusTiddlers();
+      }
+    });
+
+    // Keep chat logs pinned to the newest message.
+    let scrollPending = false;
+    const scrollChatLogs = () => {
+      scrollPending = false;
+      if (typeof document === "undefined") return;
+      const logs = document.querySelectorAll(".fam-chat-log");
+      logs.forEach((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+    };
+    $tw.wiki.addEventListener("change", (changes) => {
+      if (scrollPending) return;
+      for (const title in changes) {
+        if (
+          title.startsWith(CHAT_PREFIX) ||
+          title.includes("/turn/") ||
+          title === "$:/state/familiar/answer" ||
+          title === "$:/state/familiar/asking"
+        ) {
+          scrollPending = true;
+          setTimeout(scrollChatLogs, 50);
+          return;
+        }
+      }
+    });
+
+    const clearSearchResults = () => {
+      for (const t of $tw.wiki.filterTiddlers(`[prefix[${SEARCH_RESULT_PREFIX}]]`)) {
+        $tw.wiki.deleteTiddler(t);
+      }
+    };
+
+    // Public JS API on $tw.Familiar
+    $tw.Familiar = {
+      ask: (question: string, filter?: string, history?: ChatMessage[]) =>
+        orchestrator.ask({ question, filter, history }),
+      askStream: (
+        question: string,
+        filter: string | undefined,
+        history: ChatMessage[] | undefined,
+        handlers: { onDelta: (t: string) => void; onDone?: (d: unknown) => void }
+      ) =>
+        orchestrator.askStream({ question, filter, history }, handlers).then((res) => {
+          handlers.onDone?.(res);
+          return res;
+        }),
+      cancel: (target = "sidebar") => streamController.cancel(target),
+      generate: (title: string, command: "summarize" | "tags" | "tasks" | "digest" | "title") =>
+        noteCommands.generateForTiddler(title, command),
+      generateText: (
+        title: string,
+        command: "summarize" | "tags" | "tasks" | "digest" | "title",
+        text: string
+      ) => noteCommands.generateText(title, command, text),
+      related: (title: string, k?: number) =>
+        retrieval.related(title, k ?? loadSettings($tw.wiki, secrets).relatedCount),
+      search: (query: string, filter?: string, k?: number) =>
+        retrieval.search(query, {
+          filter,
+          limit: k ?? loadSettings($tw.wiki, secrets).searchResultCount
+        }),
+      testConnection: () => getProvider().testConnection(),
+      setApiKey: (provider: ProviderId, key: string) => {
+        const status = secrets.setApiKey(provider, key);
+        syncSettingsStatusTiddlers();
+        return status;
+      },
+      clearApiKey: (provider: ProviderId) => {
+        secrets.clearApiKey(provider);
+        syncSettingsStatusTiddlers();
+      },
+      hasApiKey: (provider?: ProviderId) => {
+        const p = provider ?? loadSettings($tw.wiki, secrets).provider;
+        return secrets.getKeyStatus(p).present;
+      }
+    };
+
+    // --- Widget Message Handlers ---
+
+    $tw.rootWidget.addEventListener("tm-ask-ai", () => {
+      if (streamController.isActive("sidebar")) return;
+      const question = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      if (!question) {
+        $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/answer", text: "//Type a question first.//" }));
+        return;
+      }
+      const note = transcript.boundChatNote();
+      const history = transcript.historyFor(transcript.turnPrefixFor(note));
+      transcript.appendTurn("user", question, undefined, note);
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/temp/volatile/familiar/question", text: "" }));
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/asking", text: "yes" }));
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/answer", text: "" }));
+      void streamController.runStream({
+        key: "sidebar",
+        question,
+        filter: filter || undefined,
+        history,
+        note,
+        answerState: "$:/state/familiar/answer",
+        askingState: "$:/state/familiar/asking",
+        traceState: "$:/state/familiar/trace"
+      });
+    });
+
+    $tw.rootWidget.addEventListener("tm-ask-ai-note", (event) => {
+      const note = event.param || "";
+      if (!note || !$tw.wiki.tiddlerExists(note)) return;
+      const key = `note:${note}`;
+      if (streamController.isActive(key)) return;
+      const qState = `$:/temp/volatile/familiar/note-question/${note}`;
+      const askingState = `$:/state/familiar/note-asking/${note}`;
+      const answerState = `$:/state/familiar/note-answer/${note}`;
+      const question = ($tw.wiki.getTiddlerText(qState) || "").trim();
+      if (!question) return;
+      const history = transcript.historyFor(transcript.turnPrefixFor(note));
+      transcript.appendTurn("user", question, undefined, note);
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: qState, text: "" }));
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: askingState, text: "yes" }));
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: answerState, text: "" }));
+      void streamController.runStream({
+        key,
+        question,
+        history,
+        note,
+        answerState,
+        askingState
+      });
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-cancel", (event) => {
+      const target = (event.param || "sidebar").trim();
+      const key = target === "sidebar" ? "sidebar" : `note:${target}`;
+      streamController.cancel(key);
+    });
+
+    $tw.rootWidget.addEventListener("tm-save-chat", () => {
+      transcript.saveSidebarChat();
+    });
+
+    $tw.rootWidget.addEventListener("tm-new-chat-title", () => {
+      const tpl = loadSettings($tw.wiki, secrets).chatNoteTemplate;
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: NEW_TITLE_STATE,
+          text: uniqueTitle($tw, expandTitleTemplate($tw, tpl))
+        })
+      );
+    });
+
+    $tw.rootWidget.addEventListener("tm-new-chat-note", () => {
+      const proposed = $tw.wiki.getTiddlerText(NEW_TITLE_STATE) || "";
+      const tpl = loadSettings($tw.wiki, secrets).chatNoteTemplate;
+      transcript.createNewChatNote(proposed, tpl);
+    });
+
+    $tw.rootWidget.addEventListener("tm-resume-chat", (event) => {
+      transcript.resumeChat(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-refresh-digest", (event) => {
+      const note = event.param || "";
+      if (note) void refreshDigest(note, true);
+    });
+
+    $tw.rootWidget.addEventListener("tm-summarize-tiddler", (event) => {
+      void noteCommands.runSummarize(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-suggest-tags", (event) => {
+      void noteCommands.runSuggestTags(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-extract-tasks", (event) => {
+      void noteCommands.runExtractTasks(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-related-notes", (event) => {
+      void noteCommands.runRelatedNotes(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-insert-summary", (event) => {
+      noteCommands.insertSummary(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-insert-tasks", (event) => {
+      noteCommands.insertTasks(event.param || "");
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-search", () => {
+      if (($tw.wiki.getTiddlerText("$:/state/familiar/searching") || "") === "yes") return;
+      const query = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/question") || "").trim();
+      const filter = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/filter") || "").trim();
+      if (!query) {
+        $tw.wiki.addTiddler(
+          new $tw.Tiddler({
+            title: "$:/state/familiar/search-results",
+            text: "//Type something to search for.//"
+          })
+        );
+        return;
+      }
+      clearSearchResults();
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "yes" }));
+      $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/search-results", text: "" }));
+      const limit = loadSettings($tw.wiki, secrets).searchResultCount;
+      void retrieval
+        .search(query, { filter: filter || undefined, limit })
+        .then((data) => {
+          data.results.forEach((r, idx) => {
+            $tw.wiki.addTiddler(
+              new $tw.Tiddler({
+                title: SEARCH_RESULT_PREFIX + padTurn(idx + 1),
+                caption: r.title,
+                score: String(Math.round(Math.min(1, Math.max(0, r.score)) * 100)),
+                snippet: (r.snippet || "").replace(/\s+/g, " ").trim()
+              })
+            );
+          });
+          const note = data.results.length === 0 ? "//No matches.//" : "";
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/search-results", text: note }));
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "" }));
+        })
+        .catch((err) => {
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: "$:/state/familiar/search-results",
+              text: `//${formatAskError(err)}//`
+            })
+          );
+          $tw.wiki.addTiddler(new $tw.Tiddler({ title: "$:/state/familiar/searching", text: "" }));
+        });
+    });
+
+    // --- Settings Actions: Browser-Local Keys, Device Override, Connection Test ---
+
+    $tw.rootWidget.addEventListener("tm-familiar-set-key", () => {
+      const settings = loadSettings($tw.wiki, secrets);
+      const draft = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/api-key-draft") || "").trim();
+      if (!draft) return;
+      secrets.setApiKey(settings.provider, draft);
+      $tw.wiki.deleteTiddler("$:/temp/volatile/familiar/api-key-draft");
+      syncSettingsStatusTiddlers();
+      dbg(`saved browser-local API key for ${settings.provider}`);
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-clear-key", () => {
+      const settings = loadSettings($tw.wiki, secrets);
+      secrets.clearApiKey(settings.provider);
+      $tw.wiki.deleteTiddler("$:/temp/volatile/familiar/api-key-draft");
+      syncSettingsStatusTiddlers();
+      dbg(`cleared browser-local API key for ${settings.provider}`);
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-delete-legacy-keys", () => {
+      const deleted = deleteLegacyKeyTiddlers($tw.wiki);
+      syncSettingsStatusTiddlers();
+      dbg(`deleted legacy key tiddler(s): ${deleted.join(", ")}`);
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-set-override", () => {
+      const rawProv = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/override-provider") || "").trim();
+      const model = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/override-model") || "").trim();
+      const baseUrl = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/override-baseurl") || "").trim();
+      const provider: ProviderId = isProviderId(rawProv) ? rawProv : "openai-compatible";
+      secrets.setDeviceOverride({ enabled: true, provider, model: model || undefined, baseUrl: baseUrl || undefined });
+      syncSettingsStatusTiddlers();
+      dbg(`enabled browser-local device override (${provider})`);
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-clear-override", () => {
+      secrets.clearDeviceOverride();
+      syncSettingsStatusTiddlers();
+      dbg("cleared browser-local device override");
+    });
+
+    $tw.rootWidget.addEventListener("tm-familiar-test-connection", () => {
+      $tw.wiki.addTiddler(
+        new $tw.Tiddler({
+          title: "$:/temp/familiar/connection-test",
+          status: "testing",
+          text: "Testing connection..."
+        })
+      );
+      void getProvider()
+        .testConnection()
+        .then((res) => {
+          $tw.wiki.addTiddler(
+            new $tw.Tiddler({
+              title: "$:/temp/familiar/connection-test",
+              status: res.ok ? "ok" : "error",
+              text: res.ok ? `${res.message} (${res.latencyMs}ms)` : res.message
+            })
+          );
+        });
+    });
+
+    const activeSettings = loadSettings($tw.wiki, secrets);
+    dbg(`ready (serverless) - provider=${activeSettings.provider} model=${activeSettings.model}`);
+  } catch (e) {
+    dbg(`STARTUP ERROR: ${e instanceof Error && e.stack ? e.stack : String(e)}`);
+  }
+};
