@@ -68,5 +68,30 @@ describe("Compiled dist/startup.js TW5 CommonJS module contract", () => {
     // Verify Test connection starts immediately and updates status tiddler
     dispatch("tm-familiar-test-connection");
     expect(tw.wiki.getTiddler("$:/temp/familiar/connection-test")?.fields.status).toBe("testing");
+
+    // Verify API key visibility toggle resets on save/clear
+    tw.wiki.addTiddler({ title: "$:/temp/volatile/familiar/api-key-visible", text: "yes" });
+    tw.wiki.addTiddler({ title: "$:/temp/volatile/familiar/api-key-draft", text: "AIzaSy-next-1111" });
+    dispatch("tm-familiar-set-key");
+    expect(tw.wiki.tiddlerExists("$:/temp/volatile/familiar/api-key-visible")).toBe(false);
+
+    // Switching provider clears stale connection test and updates active key-status provider
+    tw.wiki.addTiddler({ title: "$:/temp/familiar/connection-test", status: "ok", text: "Connected" });
+    tw.wiki.addTiddler({ title: "$:/config/mblackman/familiar/Provider", text: "openai" });
+    expect(tw.wiki.tiddlerExists("$:/temp/familiar/connection-test")).toBe(false);
+    expect(tw.wiki.getTiddler("$:/temp/familiar/key-status")?.fields.provider).toBe("openai");
+    expect(tw.wiki.getTiddlerText("$:/temp/familiar/key-status")).toBe("missing");
+
+    // Enabling/disabling device override updates key-status provider and clears stale connection test
+    tw.wiki.addTiddler({ title: "$:/temp/familiar/connection-test", status: "ok", text: "Connected" });
+    tw.wiki.addTiddler({ title: "$:/temp/volatile/familiar/override-provider", text: "openai-compatible" });
+    dispatch("tm-familiar-set-override");
+    expect(tw.wiki.tiddlerExists("$:/temp/familiar/connection-test")).toBe(false);
+    expect(tw.wiki.getTiddler("$:/temp/familiar/key-status")?.fields.provider).toBe("openai-compatible");
+
+    tw.wiki.addTiddler({ title: "$:/temp/familiar/connection-test", status: "ok", text: "Connected" });
+    dispatch("tm-familiar-clear-override");
+    expect(tw.wiki.tiddlerExists("$:/temp/familiar/connection-test")).toBe(false);
+    expect(tw.wiki.getTiddler("$:/temp/familiar/key-status")?.fields.provider).toBe("openai");
   });
 });

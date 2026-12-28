@@ -1,8 +1,18 @@
-Configure Familiar to talk directly to your AI provider from this browser - no custom backend server required. Changes take effect on the next request.
+\function fam-provider-label(id)
+[<id>match[openai]then[OpenAI]] ~[<id>match[openrouter]then[OpenRouter]] ~[<id>match[openai-compatible]then[OpenAI-Compatible]] ~[[Google Gemini]]
+\end
+\function fam-default-model(id)
+[<id>match[openai]then[gpt-4o-mini]] ~[<id>match[openrouter]then[google/gemini-2.5-flash-lite]] ~[<id>match[openai-compatible]then[llama3.2]] ~[[gemini-2.5-flash-lite]]
+\end
+\function fam-default-embed-model(id)
+[<id>match[openai]then[text-embedding-3-small]] ~[<id>match[openrouter]then[openai/text-embedding-3-small]] ~[<id>match[openai-compatible]then[nomic-embed-text]] ~[[gemini-embedding-001]]
+\end
 
+<div class="fam-settings">
+<p class="fam-settings-intro">Configure how Familiar connects to your AI provider, saves chat notes, and searches your wiki. Changes take effect on the next request.</p>
 <$list filter="[{$:/temp/familiar/legacy-key-present}match[yes]]" variable="ignore-legacy">
 <div class="fam-callout fam-callout-warning">
-''Legacy key tiddler detected:'' An old gateway API key is still stored inside your wiki (`{{$:/temp/familiar/legacy-key-present!!tiddlers}}`). Familiar now stores API keys strictly in browser-local storage so secrets never leak into saved HTML, git commits, or sync backends.
+''Legacy key tiddler detected:'' An old API key is still stored inside your wiki (`{{$:/temp/familiar/legacy-key-present!!tiddlers}}`). Familiar now keeps API keys only in browser-local storage so secrets never leak into saved HTML, git commits, or sync backends.
 <div class="fam-callout-actions">
 <$button class="fam-btn fam-btn-danger">
 <$action-sendmessage $message="tm-familiar-delete-legacy-keys"/>
@@ -11,75 +21,88 @@ Delete legacy key tiddler
 </div>
 </div>
 </$list>
-
-!! Provider & Model
-
-<$let activeProvider={{{ [{$:/config/mblackman/familiar/Provider}!is[blank]else[gemini]] }}}
-      modelTiddler={{{ [[$:/config/mblackman/familiar/Model-]addsuffix<activeProvider>] }}}
-      baseUrlTiddler={{{ [[$:/config/mblackman/familiar/BaseURL-]addsuffix<activeProvider>] }}}>
-
-<div class="fam-settings-grid">
-
-<div class="fam-field">
-<label class="fam-label">Provider</label>
+<$let wikiProvider={{{ [{$:/config/mblackman/familiar/Provider}!is[blank]else[gemini]] }}}
+      effectiveProvider={{{ [{$:/temp/familiar/device-override}match[yes]then{$:/temp/familiar/device-override!!provider}!is[blank]] ~[{$:/config/mblackman/familiar/Provider}!is[blank]] ~[[gemini]] }}}>
+<$let wikiProviderLabel={{{ [function[fam-provider-label],<wikiProvider>] }}}
+      effectiveProviderLabel={{{ [function[fam-provider-label],<effectiveProvider>] }}}
+      wikiDefaultModel={{{ [function[fam-default-model],<wikiProvider>] }}}
+      effectiveEmbedModel={{{ [function[fam-default-embed-model],<effectiveProvider>] }}}
+      modelTiddler={{{ [[$:/config/mblackman/familiar/Model-]addsuffix<wikiProvider>] }}}
+      baseUrlTiddler={{{ [[$:/config/mblackman/familiar/BaseURL-]addsuffix<wikiProvider>] }}}>
+<section class="tc-control-panel-setting fam-settings-section">
+<h2>AI Provider &amp; Connection</h2>
+<p class="fam-section-desc">Familiar calls your chosen AI provider directly from this browser with no custom backend server. Provider and model choices are saved in your wiki; your API key stays in this browser only.</p>
+<$reveal state="$:/temp/familiar/device-override" type="match" text="yes" tag="div">
+<div class="fam-callout fam-callout-info">
+''Browser-local override active:'' This browser is using ''<$text text=<<effectiveProviderLabel>>/>''<$list filter="[{$:/temp/familiar/device-override!!model}!is[blank]]" variable="ignore-om"> (<code><$text text={{$:/temp/familiar/device-override!!model}}/></code>)</$list><$list filter="[{$:/temp/familiar/device-override!!baseUrl}!is[blank]]" variable="ignore-ou"> at <code><$text text={{$:/temp/familiar/device-override!!baseUrl}}/></code></$list> instead of the wiki-wide provider settings below.
+<div class="fam-callout-actions">
+<$button class="fam-btn">
+<$action-sendmessage $message="tm-familiar-clear-override"/>
+Disable override
+</$button>
+</div>
+</div>
+</$reveal>
+<div class="fam-setting-list">
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Provider</span>
+<span class="fam-help">Service used for chat answers, note summaries, tag and task suggestions, and filter translation.</span>
+</span>
+<span class="fam-setting-control">
 <$select tiddler="$:/config/mblackman/familiar/Provider" default="gemini" class="fam-settings-input fam-select">
-<option value="gemini">Google Gemini (Native REST)</option>
+<option value="gemini">Google Gemini</option>
 <option value="openai">OpenAI</option>
 <option value="openrouter">OpenRouter</option>
-<option value="openai-compatible">OpenAI-Compatible (Local Ollama / vLLM / Custom)</option>
+<option value="openai-compatible">OpenAI-Compatible (Ollama / Local / Custom)</option>
 </$select>
-</div>
-
-<div class="fam-field">
-<label class="fam-label">Model</label>
-<$edit-text tiddler=<<modelTiddler>> tag="input" default="" placeholder="gemini-2.5-flash-lite" class="fam-settings-input"/>
-<div class="fam-help">Saved per provider so switching presets preserves your model choice. Default `gemini-2.5-flash-lite` keeps costs minimal.</div>
-</div>
-
-<$list filter="[<activeProvider>match[openai-compatible]]" variable="ignore-custom-url">
-<div class="fam-field">
-<label class="fam-label">Base URL</label>
-<$edit-text tiddler=<<baseUrlTiddler>> tag="input" default="" placeholder="http://localhost:11434/v1" class="fam-settings-input"/>
-<div class="fam-help">For local Ollama, set `OLLAMA_ORIGINS` to allow your wiki origin. If this wiki runs over HTTPS (such as TiddlyPWA), terminate TLS via Caddy or Tailscale Serve to avoid Mixed Content blocks.</div>
-</div>
-</$list>
-
-<div class="fam-field">
-<div class="fam-inline-actions">
-<$button class="fam-btn">
-<$action-sendmessage $message="tm-familiar-test-connection"/>
-Test connection
-</$button>
-<$reveal state="$:/temp/familiar/connection-test" type="nomatch" text="" tag="span">
-<span class={{{ [{$:/temp/familiar/connection-test!!status}match[ok]then[fam-status-pill fam-status-ok]] ~[{$:/temp/familiar/connection-test!!status}match[error]then[fam-status-pill fam-status-error]] ~[[fam-status-pill]] }}}>
-<$text text={{$:/temp/familiar/connection-test}}/>
 </span>
-</$reveal>
-</div>
-</div>
-
-</div>
-
----
-
-!! API Key (Stored in This Browser Only)
-
-API keys are saved in this browser's `localStorage` scoped to this wiki URL - never inside a wiki tiddler. Because any browser-side plugin shares the same origin, configure a ''provider spend cap'' on your API key.
-
-<div class="fam-key-row">
-<span class="fam-key-status">
-Status for ''<$text text=<<activeProvider>>/>'':
+</label>
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Model</span>
+<span class="fam-help">Model ID for ''<$text text=<<wikiProviderLabel>>/>'' (default: <code><$text text=<<wikiDefaultModel>>/></code>). Saved separately per provider so switching remembers your choice.</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler=<<modelTiddler>> tag="input" default="" placeholder=<<wikiDefaultModel>> class="fam-settings-input"/>
+</span>
+</label>
+<$list filter="[<wikiProvider>match[openai-compatible]]" variable="ignore-custom-url">
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Base URL</span>
+<span class="fam-help">OpenAI-compatible `/v1` endpoint (default: `http://localhost:11434/v1`). For local Ollama, set `OLLAMA_ORIGINS` to allow this wiki's origin. HTTPS wikis (such as TiddlyPWA) require an HTTPS endpoint (for example via Caddy or Tailscale Serve).</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler=<<baseUrlTiddler>> tag="input" default="" placeholder="http://localhost:11434/v1" class="fam-settings-input"/>
+</span>
+</label>
+</$list>
+<div class="fam-setting-row fam-setting-row-stack">
+<div class="fam-setting-meta">
+<div class="fam-setting-head">
+<span class="fam-label">API key for <$text text=<<effectiveProviderLabel>>/></span>
 <$reveal state="$:/temp/familiar/key-status" type="match" text="stored" tag="span">
 <span class="fam-status-pill fam-status-ok">Stored (<$text text={{$:/temp/familiar/key-status!!masked}}/>, <$text text={{$:/temp/familiar/key-status!!mode}}/>)</span>
 </$reveal>
 <$reveal state="$:/temp/familiar/key-status" type="nomatch" text="stored" tag="span">
-<span class="fam-status-pill">Not set</span>
+<$list filter="[<effectiveProvider>match[openai-compatible]]" variable="ignore-opt-key" emptyMessage="""<span class="fam-status-pill">Not set</span>""">
+<span class="fam-status-pill">Optional (not set)</span>
+</$list>
 </$reveal>
-</span>
 </div>
-
+<div class="fam-help">
+<$list filter="[<effectiveProvider>match[openai-compatible]]" variable="ignore-opt-help">Optional for local servers like Ollama; only needed if your endpoint requires a Bearer token. </$list>Saved only in this browser's `localStorage` for this wiki URL - never inside a wiki tiddler. Set a ''spend cap'' on your key at your provider.
+</div>
+</div>
 <div class="fam-inline-actions fam-key-entry">
-<$edit-text tiddler="$:/temp/volatile/familiar/api-key-draft" tag="input" type="password" default="" placeholder="Paste API key for active provider..." class="fam-settings-input"/>
+<$keyboard key="enter" class="fam-key-input-wrap" actions="""<$action-sendmessage $message="tm-familiar-set-key"/>""">
+<label class="fam-key-input-label"><span class="fam-visually-hidden">API key for <$text text=<<effectiveProviderLabel>>/></span><$edit-text tiddler="$:/temp/volatile/familiar/api-key-draft" tag="input" type={{{ [{$:/temp/volatile/familiar/api-key-visible}match[yes]then[text]else[password]] }}} default="" placeholder="Paste API key..." class="fam-settings-input"/></label>
+</$keyboard>
+<$button class="fam-btn" aria-pressed={{{ [{$:/temp/volatile/familiar/api-key-visible}match[yes]then[true]else[false]] }}} tooltip="Show or hide the key while typing">
+<$action-setfield $tiddler="$:/temp/volatile/familiar/api-key-visible" text={{{ [{$:/temp/volatile/familiar/api-key-visible}match[yes]then[no]else[yes]] }}}/>
+<$text text={{{ [{$:/temp/volatile/familiar/api-key-visible}match[yes]then[Hide]else[Show]] }}}/>
+</$button>
 <$button class="fam-btn fam-btn-primary">
 <$action-sendmessage $message="tm-familiar-set-key"/>
 Save key
@@ -91,145 +114,227 @@ Clear key
 </$button>
 </$reveal>
 </div>
-
-</$let>
-
----
-
-!! Optional Browser-Local Device Override
-
-Use this only if ''this specific browser'' should use a different provider or local endpoint (for example, local Ollama on your desktop while your phone uses Gemini) without changing synced wiki settings.
-
-<$reveal state="$:/temp/familiar/device-override" type="match" text="yes" tag="div">
-<div class="fam-callout fam-callout-info">
-''Device override active:'' Provider `{{$:/temp/familiar/device-override!!provider}}`
-<$list filter="[{$:/temp/familiar/device-override!!model}!is[blank]]" variable="ignore-om"> | Model `{{$:/temp/familiar/device-override!!model}}`</$list>
-<$list filter="[{$:/temp/familiar/device-override!!baseUrl}!is[blank]]" variable="ignore-ou"> | URL `{{$:/temp/familiar/device-override!!baseUrl}}`</$list>
-<div class="fam-callout-actions">
-<$button class="fam-btn">
-<$action-sendmessage $message="tm-familiar-clear-override"/>
-Disable device override
-</$button>
 </div>
-</div>
-</$reveal>
-
-<details class="fam-details">
-<summary>Configure browser-local override</summary>
-<div class="fam-settings-grid">
-<div class="fam-field">
-<label class="fam-label">Override provider</label>
-<$select tiddler="$:/temp/volatile/familiar/override-provider" default="openai-compatible" class="fam-settings-input fam-select">
-<option value="openai-compatible">OpenAI-Compatible (Local Ollama / Custom)</option>
-<option value="gemini">Google Gemini</option>
-<option value="openai">OpenAI</option>
-<option value="openrouter">OpenRouter</option>
-</$select>
-</div>
-<div class="fam-field">
-<label class="fam-label">Override model (optional)</label>
-<$edit-text tiddler="$:/temp/volatile/familiar/override-model" tag="input" default="" placeholder="llama3.2" class="fam-settings-input"/>
-</div>
-<div class="fam-field">
-<label class="fam-label">Override base URL (optional)</label>
-<$edit-text tiddler="$:/temp/volatile/familiar/override-baseurl" tag="input" default="" placeholder="http://localhost:11434/v1" class="fam-settings-input"/>
-</div>
+<div class="fam-setting-footer">
 <div class="fam-inline-actions">
-<$button class="fam-btn fam-btn-primary">
-<$action-sendmessage $message="tm-familiar-set-override"/>
-Enable device override
-</$button>
-</div>
-</div>
-</details>
-
----
-
-!! Chat & Retrieval Settings
-
-<div class="fam-settings-grid">
-
-<div class="fam-field">
-<label class="fam-label">Chat note title template</label>
-<$edit-text tiddler="$:/config/mblackman/familiar/ChatNoteTemplate" tag="input" default="" placeholder="AI Chat: {name}" class="fam-settings-input"/>
-<div class="fam-help">Tokens: `{name}` (random adjective-noun), `{date}` (YYYY-MM-DD), `{time}` (HH:MM).</div>
-</div>
-
-<div class="fam-field">
-<label class="fam-label">Auto-digest saved chat notes</label>
-<$select tiddler="$:/config/mblackman/familiar/AutoDigest" default="yes" class="fam-settings-input fam-select">
-<option value="yes">On (summarize saved chats into note body)</option>
-<option value="no">Off (manual refresh only)</option>
-</$select>
-</div>
-
-<div class="fam-field">
-<label class="fam-label">Notes per answer (Top-K)</label>
-<$edit-text tiddler="$:/config/mblackman/familiar/RagTopK" tag="input" type="number" default="" placeholder="8" class="fam-settings-input"/>
-</div>
-
-<div class="fam-field">
-<label class="fam-label">Context character budget</label>
-<$edit-text tiddler="$:/config/mblackman/familiar/ContextBudgetChars" tag="input" type="number" default="" placeholder="24000" class="fam-settings-input"/>
-</div>
-
-<div class="fam-field">
-<label class="fam-label">Search results shown</label>
-<$edit-text tiddler="$:/config/mblackman/familiar/SearchResultCount" tag="input" type="number" default="" placeholder="10" class="fam-settings-input"/>
-</div>
-
-<div class="fam-field">
-<label class="fam-label">Related notes shown</label>
-<$edit-text tiddler="$:/config/mblackman/familiar/RelatedCount" tag="input" type="number" default="" placeholder="5" class="fam-settings-input"/>
-</div>
-
-<div class="fam-field">
 <$button class="fam-btn">
-<$action-deletetiddler $filter="[[$:/config/mblackman/familiar/RagTopK]] [[$:/config/mblackman/familiar/ContextBudgetChars]] [[$:/config/mblackman/familiar/SearchResultCount]] [[$:/config/mblackman/familiar/RelatedCount]] [[$:/config/mblackman/familiar/AutoDigest]]"/>
-Reset retrieval settings to defaults
+<$action-sendmessage $message="tm-familiar-test-connection"/>
+Test connection
+</$button>
+<span class="fam-status-region" role="status" aria-live="polite">
+<$reveal state="$:/temp/familiar/connection-test" type="nomatch" text="" tag="span">
+<span class={{{ [{$:/temp/familiar/connection-test!!status}match[ok]then[fam-status-pill fam-status-ok]] ~[{$:/temp/familiar/connection-test!!status}match[error]then[fam-status-pill fam-status-error]] ~[[fam-status-pill]] }}}>
+<$text text={{$:/temp/familiar/connection-test}}/>
+</span>
+</$reveal>
+<$reveal state="$:/temp/familiar/connection-test" type="match" text="" tag="span">
+<span class="fam-help">Sends a minimal request to verify your active provider, model, and key.</span>
+</$reveal>
+</span>
+</div>
+</div>
+</div>
+</section>
+<section class="tc-control-panel-setting fam-settings-section">
+<h2>Chat Notes</h2>
+<p class="fam-section-desc">Control how conversations saved from the Familiar sidebar are titled and summarized.</p>
+<div class="fam-setting-list">
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Chat note title template</span>
+<span class="fam-help">Title format used for new saved chat notes (default: `AI Chat: {name}`). Placeholders: `{name}` (random two-word label), `{date}` (YYYY-MM-DD), `{time}` (HH:MM).</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/config/mblackman/familiar/ChatNoteTemplate" tag="input" default="" placeholder="AI Chat: {name}" class="fam-settings-input"/>
+</span>
+</label>
+<div class="fam-setting-toggle">
+<$checkbox tiddler="$:/config/mblackman/familiar/AutoDigest" field="text" checked="yes" unchecked="no" default="yes" class="fam-checkbox">
+<span class="fam-label">Automatically summarize saved chat notes</span>
+</$checkbox>
+<div class="fam-help fam-toggle-help">Writes and updates a short digest in the body of each saved chat note after new replies arrive, while keeping the full conversation in the thread below. When unchecked, you can still refresh summaries manually.</div>
+</div>
+</div>
+</section>
+<section class="tc-control-panel-setting fam-settings-section">
+<h2>Search &amp; Answer Context</h2>
+<p class="fam-section-desc">Tune how many notes Familiar reads when answering questions and how many matches it shows. Leave a field blank to use its default.</p>
+<div class="fam-setting-list">
+<label class="fam-setting-row fam-setting-row-compact">
+<span class="fam-setting-meta">
+<span class="fam-label">Notes per answer</span>
+<span class="fam-help">Maximum matching notes included as context when answering a question (default: `8`, range 1-40). Higher values broaden coverage but use more tokens.</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/config/mblackman/familiar/RagTopK" tag="input" type="number" default="" placeholder="8" class="fam-settings-input fam-input-num"/>
+</span>
+</label>
+<label class="fam-setting-row fam-setting-row-compact">
+<span class="fam-setting-meta">
+<span class="fam-label">Context size limit (characters)</span>
+<span class="fam-help">Maximum total characters of note text sent to the AI per turn (default: `24000`, roughly 6,000 tokens; range 2000-200000). Lower this for smaller local models or lower API cost.</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/config/mblackman/familiar/ContextBudgetChars" tag="input" type="number" default="" placeholder="24000" class="fam-settings-input fam-input-num"/>
+</span>
+</label>
+<label class="fam-setting-row fam-setting-row-compact">
+<span class="fam-setting-meta">
+<span class="fam-label">Sidebar search results</span>
+<span class="fam-help">Number of matching notes displayed in the sidebar's Search mode (default: `10`, range 1-50).</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/config/mblackman/familiar/SearchResultCount" tag="input" type="number" default="" placeholder="10" class="fam-settings-input fam-input-num"/>
+</span>
+</label>
+<label class="fam-setting-row fam-setting-row-compact">
+<span class="fam-setting-meta">
+<span class="fam-label">Related notes shown</span>
+<span class="fam-help">Number of similar notes listed in each tiddler's Info &rarr; Familiar tab (default: `5`, range 1-25).</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/config/mblackman/familiar/RelatedCount" tag="input" type="number" default="" placeholder="5" class="fam-settings-input fam-input-num"/>
+</span>
+</label>
+<div class="fam-setting-footer">
+<$button class="fam-btn">
+<$action-deletetiddler $filter="[[$:/config/mblackman/familiar/RagTopK]] [[$:/config/mblackman/familiar/ContextBudgetChars]] [[$:/config/mblackman/familiar/SearchResultCount]] [[$:/config/mblackman/familiar/RelatedCount]]"/>
+Reset search &amp; context defaults
 </$button>
 </div>
-
 </div>
-
----
-
-!! Optional Semantic Vector Search (IndexedDB Int8 + RRF)
-
-Disabled by default so Familiar needs zero embeddings. Enable this to fuse dense semantic similarity with BM25F via Reciprocal Rank Fusion (RRF), cached locally as compact Int8 vectors in IndexedDB.
-
-<div class="fam-settings-grid">
-
-<div class="fam-field">
-<label class="fam-label">Semantic vector layer</label>
-<$select tiddler="$:/config/mblackman/familiar/EmbeddingsEnabled" default="no" class="fam-settings-input fam-select">
-<option value="no">Off (BM25F + Agentic Tools only - default)</option>
-<option value="yes">On (Direct Embedding API + IndexedDB Int8)</option>
-</$select>
+</section>
+<section class="tc-control-panel-setting fam-settings-section">
+<h2>Advanced</h2>
+<p class="fam-section-desc">Optional settings for meaning-based search and per-device overrides. Most wikis work well with the defaults.</p>
+<details class="fam-details">
+<summary>
+<span class="fam-details-title">Semantic search (meaning-based matching)</span>
+<$reveal state="$:/config/mblackman/familiar/EmbeddingsEnabled" type="match" text="yes" tag="span">
+<span class="fam-status-pill fam-status-ok">On</span>
+</$reveal>
+<$reveal state="$:/config/mblackman/familiar/EmbeddingsEnabled" type="nomatch" text="yes" tag="span">
+<span class="fam-status-pill">Off</span>
+</$reveal>
+</summary>
+<div class="fam-details-body">
+<p class="fam-help fam-details-intro">By default, Familiar searches locally by keywords and wiki links with zero indexing cost. Turn this on to also match notes by meaning using your provider's embedding API; compact vectors are cached in this browser's IndexedDB.</p>
+<div class="fam-setting-toggle">
+<$checkbox tiddler="$:/config/mblackman/familiar/EmbeddingsEnabled" field="text" checked="yes" unchecked="no" default="no" class="fam-checkbox">
+<span class="fam-label">Enable semantic search</span>
+</$checkbox>
+<div class="fam-help fam-toggle-help">Combines meaning-based similarity with keyword search when answering questions or listing related notes.</div>
 </div>
-
 <$reveal state="$:/config/mblackman/familiar/EmbeddingsEnabled" type="match" text="yes" tag="div">
-<div class="fam-field">
-<label class="fam-label">Embedding model (blank = provider default)</label>
-<$edit-text tiddler="$:/config/mblackman/familiar/EmbeddingModel" tag="input" default="" placeholder="gemini-embedding-001 / text-embedding-3-small / nomic-embed-text" class="fam-settings-input"/>
-</div>
-<div class="fam-field">
-<label class="fam-label">Matryoshka dimensions</label>
-<$edit-text tiddler="$:/config/mblackman/familiar/EmbeddingDimensions" tag="input" type="number" default="512" placeholder="512" class="fam-settings-input"/>
+<div class="fam-setting-list">
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Embedding model</span>
+<span class="fam-help">Leave blank to use the default for ''<$text text=<<effectiveProviderLabel>>/>'' (<code><$text text=<<effectiveEmbedModel>>/></code>).</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/config/mblackman/familiar/EmbeddingModel" tag="input" default="" placeholder=<<effectiveEmbedModel>> class="fam-settings-input"/>
+</span>
+</label>
+<label class="fam-setting-row fam-setting-row-compact">
+<span class="fam-setting-meta">
+<span class="fam-label">Vector size (dimensions)</span>
+<span class="fam-help">Dimensions stored per note (default: `512`, range 64-3072). Smaller values use less browser storage and search faster; larger values can slightly improve accuracy. Re-index after changing.</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/config/mblackman/familiar/EmbeddingDimensions" tag="input" type="number" default="" placeholder="512" class="fam-settings-input fam-input-num"/>
+</span>
+</label>
+<div class="fam-setting-row fam-setting-row-stack">
+<div class="fam-setting-meta">
+<span class="fam-label">Local vector cache</span>
+<span class="fam-help">Indexing sends note text to your configured embedding provider and stores the resulting vectors in this browser.</span>
 </div>
 <div class="fam-inline-actions">
 <$button class="fam-btn fam-btn-primary">
 <$action-sendmessage $message="tm-familiar-index-vectors"/>
-Index wiki vectors
+Index wiki now
 </$button>
 <$button class="fam-btn">
 <$action-sendmessage $message="tm-familiar-clear-vectors"/>
-Clear vector cache
+Clear cache
 </$button>
+<span class="fam-status-region" role="status" aria-live="polite">
 <$reveal state="$:/temp/familiar/vector-status" type="nomatch" text="" tag="span">
 <span class="fam-status-pill"><$text text={{$:/temp/familiar/vector-status}}/></span>
 </$reveal>
+</span>
+</div>
+</div>
 </div>
 </$reveal>
-
+</div>
+</details>
+<details class="fam-details">
+<summary>
+<span class="fam-details-title">Browser-local provider override</span>
+<$reveal state="$:/temp/familiar/device-override" type="match" text="yes" tag="span">
+<span class="fam-status-pill fam-status-info">Active</span>
+</$reveal>
+<$reveal state="$:/temp/familiar/device-override" type="nomatch" text="yes" tag="span">
+<span class="fam-status-pill">Off</span>
+</$reveal>
+</summary>
+<div class="fam-details-body">
+<p class="fam-help fam-details-intro">Use a different AI provider or local endpoint on ''this browser only'' without changing synced wiki settings (for example, local Ollama on your desktop while your phone uses Gemini).</p>
+<$let overrideProv={{{ [{$:/temp/volatile/familiar/override-provider}!is[blank]else[openai-compatible]] }}}>
+<$let overrideDefaultModel={{{ [function[fam-default-model],<overrideProv>] }}}>
+<div class="fam-setting-list">
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Override provider</span>
+<span class="fam-help">Provider used only by this browser when override is enabled.</span>
+</span>
+<span class="fam-setting-control">
+<$select tiddler="$:/temp/volatile/familiar/override-provider" default="openai-compatible" class="fam-settings-input fam-select">
+<option value="openai-compatible">OpenAI-Compatible (Ollama / Local / Custom)</option>
+<option value="gemini">Google Gemini</option>
+<option value="openai">OpenAI</option>
+<option value="openrouter">OpenRouter</option>
+</$select>
+</span>
+</label>
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Override model</span>
+<span class="fam-help">Optional model ID (leave blank to use default <code><$text text=<<overrideDefaultModel>>/></code>).</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/temp/volatile/familiar/override-model" tag="input" default="" placeholder=<<overrideDefaultModel>> class="fam-settings-input"/>
+</span>
+</label>
+<label class="fam-setting-row">
+<span class="fam-setting-meta">
+<span class="fam-label">Override base URL</span>
+<span class="fam-help">Optional custom `/v1` endpoint URL (for local Ollama, default is `http://localhost:11434/v1`).</span>
+</span>
+<span class="fam-setting-control">
+<$edit-text tiddler="$:/temp/volatile/familiar/override-baseurl" tag="input" default="" placeholder="http://localhost:11434/v1" class="fam-settings-input"/>
+</span>
+</label>
+<div class="fam-inline-actions">
+<$button class="fam-btn fam-btn-primary">
+<$action-sendmessage $message="tm-familiar-set-override"/>
+Enable override on this browser
+</$button>
+<$reveal state="$:/temp/familiar/device-override" type="match" text="yes" tag="span">
+<$button class="fam-btn">
+<$action-sendmessage $message="tm-familiar-clear-override"/>
+Disable override
+</$button>
+</$reveal>
+</div>
+</div>
+</$let>
+</$let>
+</div>
+</details>
+</section>
+</$let>
+</$let>
 </div>

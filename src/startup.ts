@@ -197,6 +197,9 @@ export function startup(): void {
         changes["$:/config/mblackman/familiar/APIKey"] ||
         changes["$:/config/mblackman/ai-gateway/APIKey"]
       ) {
+        if (changes["$:/config/mblackman/familiar/Provider"]) {
+          $tw.wiki.deleteTiddler("$:/temp/familiar/connection-test");
+        }
         syncSettingsStatusTiddlers();
       }
     });
@@ -521,6 +524,7 @@ export function startup(): void {
       if (!draft) return;
       secrets.setApiKey(settings.provider, draft);
       $tw.wiki.deleteTiddler("$:/temp/volatile/familiar/api-key-draft");
+      $tw.wiki.deleteTiddler("$:/temp/volatile/familiar/api-key-visible");
       syncSettingsStatusTiddlers();
       dbg(`saved browser-local API key for ${settings.provider}`);
     });
@@ -529,6 +533,7 @@ export function startup(): void {
       const settings = loadSettings($tw.wiki, secrets);
       secrets.clearApiKey(settings.provider);
       $tw.wiki.deleteTiddler("$:/temp/volatile/familiar/api-key-draft");
+      $tw.wiki.deleteTiddler("$:/temp/volatile/familiar/api-key-visible");
       syncSettingsStatusTiddlers();
       dbg(`cleared browser-local API key for ${settings.provider}`);
     });
@@ -545,12 +550,14 @@ export function startup(): void {
       const baseUrl = ($tw.wiki.getTiddlerText("$:/temp/volatile/familiar/override-baseurl") || "").trim();
       const provider: ProviderId = isProviderId(rawProv) ? rawProv : "openai-compatible";
       secrets.setDeviceOverride({ enabled: true, provider, model: model || undefined, baseUrl: baseUrl || undefined });
+      $tw.wiki.deleteTiddler("$:/temp/familiar/connection-test");
       syncSettingsStatusTiddlers();
       dbg(`enabled browser-local device override (${provider})`);
     });
 
     $tw.rootWidget.addEventListener("tm-familiar-clear-override", () => {
       secrets.clearDeviceOverride();
+      $tw.wiki.deleteTiddler("$:/temp/familiar/connection-test");
       syncSettingsStatusTiddlers();
       dbg("cleared browser-local device override");
     });

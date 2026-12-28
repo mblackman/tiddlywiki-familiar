@@ -69,6 +69,7 @@
 .fam-note-composer,
 .fam-info,
 .fam-related-box,
+.fam-settings,
 .fam-settings-grid,
 .fam-callout,
 .fam-key-row,
@@ -123,6 +124,8 @@
 .fam-mode-btn:focus-visible,
 .fam-tag-suggestion:focus-visible,
 .fam-settings-input:focus-visible,
+.fam-details > summary:focus-visible,
+.fam-checkbox input:focus-visible,
 .fam-composer textarea.fam-input:focus-visible {
   outline: 2px solid var(--fam-accent);
   outline-offset: 2px;
@@ -675,11 +678,141 @@
 
 /* --- Settings Forms & Callouts --- */
 
+.fam-settings {
+  max-inline-size: 46rem;
+  color: var(--suite-fg-primary);
+  color-scheme: light dark;
+  accent-color: var(--fam-accent);
+  container: fam-settings / inline-size;
+}
+
+.fam-settings-intro {
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--suite-fg-secondary);
+  text-wrap: pretty;
+}
+
+.fam-settings-section.tc-control-panel-setting {
+  border-block-start: 1px solid var(--suite-border-subtle);
+  padding-block: 1.15rem 0.25rem;
+  margin-block-start: 1.15rem;
+}
+
+.fam-settings-section > h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.04rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--suite-fg-primary);
+  text-wrap: balance;
+}
+
+.fam-section-desc {
+  margin: 0 0 0.95rem;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: var(--suite-fg-muted);
+  text-wrap: pretty;
+}
+
+.fam-setting-list,
 .fam-settings-grid {
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
-  max-width: 42rem;
+  gap: 0.95rem;
+}
+
+.fam-setting-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.4rem;
+  align-items: start;
+}
+
+@media (min-width: 720px) {
+  .fam-setting-row:not(.fam-setting-row-stack) {
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem);
+    gap: 0.35rem 1.5rem;
+  }
+
+  .fam-setting-row-compact {
+    grid-template-columns: minmax(0, 1fr) 8.5rem;
+  }
+}
+
+@supports (container-type: inline-size) {
+  @media (min-width: 720px) {
+    .fam-setting-row:not(.fam-setting-row-stack),
+    .fam-setting-row-compact {
+      grid-template-columns: 1fr;
+      gap: 0.4rem;
+    }
+  }
+
+  @container fam-settings (min-width: 560px) {
+    .fam-setting-row:not(.fam-setting-row-stack) {
+      grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem);
+      gap: 0.35rem 1.5rem;
+    }
+
+    .fam-setting-row-compact {
+      grid-template-columns: minmax(0, 1fr) 8.5rem;
+    }
+  }
+}
+
+.fam-setting-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-inline-size: 0;
+}
+
+.fam-setting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.fam-setting-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+
+.fam-setting-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.fam-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-block-size: var(--suite-control-height-sm);
+  cursor: pointer;
+}
+
+.fam-checkbox input[type="checkbox"] {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--fam-accent);
+  cursor: pointer;
+}
+
+.fam-toggle-help {
+  margin-inline-start: 1.55rem;
+}
+
+.fam-setting-footer {
+  padding-block-start: 0.25rem;
 }
 
 .fam-field {
@@ -691,53 +824,108 @@
 .fam-label {
   font-weight: 600;
   font-size: 0.88rem;
+  line-height: 1.35;
   color: var(--suite-fg-primary);
 }
 
 .fam-help {
-  font-size: 0.8rem;
+  font-size: 0.81rem;
+  line-height: 1.45;
   color: var(--suite-fg-muted);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.fam-help code {
+  font-size: 0.78rem;
 }
 
 .fam-settings-input {
-  width: 100%;
-  max-width: 32rem;
+  inline-size: 100%;
   box-sizing: border-box;
   min-block-size: var(--suite-control-height-md);
-  padding: 0.35rem 0.65rem;
+  padding-block: 0.35rem;
+  padding-inline: 0.65rem;
   border: 1px solid var(--suite-border-control);
   border-radius: var(--suite-radius-sm);
   background: var(--suite-surface-input);
   color: var(--suite-fg-primary);
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.fam-input-num {
+  max-inline-size: 8.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fam-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 2.15rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--suite-fg-muted) 50%),
+                    linear-gradient(135deg, var(--suite-fg-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) calc(50% - 2px),
+    calc(100% - 10px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .fam-settings-input {
+    font-size: max(1rem, 0.88rem);
+  }
 }
 
 @media (forced-colors: active) {
   .fam-select {
     appearance: auto;
+    -webkit-appearance: auto;
     background-image: none;
+    padding-inline-end: 0.65rem;
   }
 }
 
-.fam-key-row {
-  margin-block: 0.4rem;
-}
-
 .fam-key-entry {
-  margin-block-end: 0.6rem;
+  margin-block-start: 0.15rem;
 }
 
-.fam-key-entry .fam-settings-input {
-  max-width: 22rem;
+.fam-key-input-wrap {
+  flex: 1 1 14rem;
+  max-inline-size: 22rem;
+  min-inline-size: 10rem;
+}
+
+.fam-key-input-label {
+  display: block;
+}
+
+.fam-visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+.fam-status-region {
+  display: inline-flex;
+  align-items: center;
 }
 
 .fam-status-pill {
   display: inline-flex;
   align-items: center;
-  padding: 0.15rem 0.55rem;
+  padding: 0.12rem 0.55rem;
   border-radius: var(--suite-radius-pill);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   background: var(--suite-surface-subtle);
   border: 1px solid var(--suite-border-subtle);
@@ -750,6 +938,12 @@
   color: var(--suite-status-success-fg);
 }
 
+.fam-status-info {
+  background: var(--suite-status-info-bg);
+  border-color: var(--suite-status-info-border);
+  color: var(--suite-status-info-fg);
+}
+
 .fam-status-error {
   background: var(--suite-status-danger-bg);
   border-color: var(--suite-status-danger-border);
@@ -757,11 +951,12 @@
 }
 
 .fam-callout {
-  padding: 0.65rem 0.85rem;
+  padding: 0.7rem 0.9rem;
   border-radius: var(--suite-radius-md);
   border: 1px solid var(--suite-border-subtle);
-  margin-block: 0.5rem;
-  font-size: 0.88rem;
+  margin-block: 0.6rem;
+  font-size: 0.86rem;
+  line-height: 1.48;
 }
 
 .fam-callout-warning {
@@ -783,18 +978,95 @@
 }
 
 .fam-callout-actions {
-  margin-block-start: 0.5rem;
+  margin-block-start: 0.55rem;
 }
 
 .fam-details {
-  margin-block: 0.5rem;
+  margin-block: 0.65rem;
+  border: 1px solid var(--suite-border-subtle);
+  border-radius: var(--suite-radius-md);
+  background: var(--suite-surface-card);
+  overflow: hidden;
 }
 
-.fam-details summary {
+.fam-details > summary {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: var(--suite-control-height-md);
+  padding: 0.6rem 0.85rem;
   cursor: pointer;
   font-weight: 600;
   font-size: 0.88rem;
-  margin-block-end: 0.45rem;
+  color: var(--suite-fg-primary);
+  box-sizing: border-box;
+}
+
+.fam-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fam-details > summary::before {
+  content: "";
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  flex-shrink: 0;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  rotate: -45deg;
+  margin-inline-end: 0.15rem;
+  opacity: 0.72;
+}
+
+.fam-details > summary:dir(rtl)::before {
+  rotate: 135deg;
+}
+
+.fam-details[open] > summary::before {
+  rotate: 45deg;
+}
+
+.fam-details > summary:hover {
+  background: var(--suite-surface-hover);
+}
+
+.fam-details-title {
+  line-height: 1.3;
+}
+
+.fam-details-body {
+  padding: 0.85rem;
+  border-block-start: 1px solid var(--suite-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.fam-details-intro {
+  margin: 0;
+}
+
+.fam-details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.fam-details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fam-details > summary::before {
+    transition: rotate 0.18s ease;
+  }
+
+  .fam-details::details-content {
+    transition: block-size 0.24s ease, content-visibility 0.24s ease, display 0.24s ease;
+    transition-behavior: allow-discrete;
+  }
 }
 
 /* --- Typing & Spinner Animations --- */
