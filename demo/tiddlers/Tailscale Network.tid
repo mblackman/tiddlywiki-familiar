@@ -1,0 +1,14 @@
+title: Tailscale Network
+tags: Homelab Networking
+project: lab-cc
+status: active
+created: 20261208100000000
+modified: 20261219160000000
+
+! Private Mesh Networking
+
+Tailscale connects the laptop, iPhone (running TiddlyPWA), and home servers over WireGuard without exposing LAN ports publicly.
+
+* MagicDNS resolves `gpu-box.tailnet.ts.net` and `lab-gateway.tailnet.ts.net`.
+* `tailscale serve --bg http://127.0.0.1:11434` provides an alternative HTTPS bridge to [[Ollama Local Setup]] without editing [[Caddy Reverse Proxy]].
+* Static IP allocation is documented in the router table; DB backups route over the tailnet.

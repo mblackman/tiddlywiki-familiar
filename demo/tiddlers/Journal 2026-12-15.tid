@@ -1,0 +1,9 @@
+title: Journal 2026-12-15
+tags: Journal
+mood: focused
+created: 20261215200000000
+modified: 20261215203000000
+
+Wrapped up [[Q4 Architecture Review]] and spent the evening testing a new 78% hydration loaf.
+Restic backup verification passed cleanly on [[Homelab Backup Plan]].
+Need to keep evenings lighter this week while on-call rotation is active.

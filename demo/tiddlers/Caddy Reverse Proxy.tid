@@ -1,0 +1,17 @@
+title: Caddy Reverse Proxy
+tags: Homelab Infrastructure
+project: lab-cc
+status: active
+host: lab-gateway
+created: 20261206110000000
+modified: 20261221140000000
+
+! Caddy TLS Configuration
+
+Caddy terminates HTTPS for internal services on `lab-cc`, including [[Ollama Local Setup]] and the personal TiddlyPWA instance.
+
+!! Key Rules
+
+* Automatic internal TLS certificates via ACME DNS-01 challenge.
+* Proxies `https://ollama.lab.cc` -> `127.0.0.1:11434` so HTTPS browser tabs avoid Mixed Content errors.
+* Monitored by [[Homelab Backup Plan]] and reachable over [[Tailscale Network]].

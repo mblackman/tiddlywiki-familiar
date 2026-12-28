@@ -1,0 +1,17 @@
+title: Q4 Architecture Review
+tags: Work Architecture
+project: apollo
+status: completed
+created: 20261211110000000
+modified: 20261215150000000
+
+! Q4 Architecture Review
+
+Evaluated ingestion throughput, DB indexing, and UI responsiveness across the Apollo services.
+
+!! Key Findings
+* Switching the ingestion worker from Python to Go reduced p99 latency from 180ms to 22ms and cut memory usage by 65%.
+* Composite index on `(account_id, created_at)` eliminated full-table scans on invoice history queries.
+* Frontend UI bundle shrank by 40% after removing unused chart libraries.
+
+Feeds directly into [[Project Apollo Roadmap]].

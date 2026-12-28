@@ -1,0 +1,18 @@
+title: Project Apollo Roadmap
+tags: Work Projects
+project: apollo
+status: active
+owner: Alice
+created: 20261201090000000
+modified: 20261223100000000
+
+! Project Apollo - Q1 Milestones
+
+Project Apollo migrates the billing pipeline from batch cron jobs to an event-driven Go service backed by Postgres and S3.
+
+!! Milestones
+* ''M1 (Jan 15):'' Cut over webhook ingestion and verify idempotency keys.
+* ''M2 (Feb 01):'' Shadow-read new invoice tables against legacy DB.
+* ''M3 (Feb 20):'' Full production cutover following [[Deploy Checklist]].
+
+See [[Meeting Notes 2026-12-18]] for recent decisions and [[Q4 Architecture Review]] for latency benchmarks.

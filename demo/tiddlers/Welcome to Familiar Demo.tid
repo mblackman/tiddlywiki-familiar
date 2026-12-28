@@ -1,0 +1,23 @@
+title: Welcome to Familiar Demo
+tags: Demo
+created: 20261228100000000
+modified: 20261228100000000
+
+! Welcome to the Familiar Demo Wiki
+
+This demo wiki contains interconnected notes across ''Baking'', ''Homelab'', ''Projects'', and ''Journal'' topics, plus a binary PNG fixture ([[Sample Pixel Image]]) to verify MIME filtering.
+
+!! Quick Setup
+
+# Open [[$:/ControlPanel]] -> ''Settings'' -> ''Familiar''.
+# Choose ''Google Gemini'' (`gemini-2.5-flash-lite`) or an ''OpenAI-Compatible'' local endpoint.
+# Save your API key (stored only in this browser's `localStorage`) and click ''Test connection''.
+
+!! Things to Try
+
+* ''Fast 1-shot Ask:'' Ask //"What hydration ratio do I use for a country loaf?"//
+* ''Agentic Tool Loop (Filter + Fields):'' Ask //"Which active homelab notes belong to project lab-cc?"//
+* ''Multi-Hop Graph Traversal:'' Ask //"What is step 1 of the checklist linked from Project Apollo Roadmap?"//
+* ''Sidebar Search (2-char tokens & BM25F):'' Switch to ''Search'' and try `S3 Go` or `TLS Ollama`.
+* ''NL -> Filter & Synthesize:'' Open the filter bar, type //"all journal entries"// in the composer, click ''NL -> filter'', then click ''Synthesize''.
+* ''Info Tab Tools:'' Open the info dropdown (''i'') -> ''Familiar'' on [[Meeting Notes 2026-12-18]] (Extract tasks), [[Weekend Bake Log]] (Unlinked mentions), or [[Homelab Backup Plan]] (Related notes & Summarize).

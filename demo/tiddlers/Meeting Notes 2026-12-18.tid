@@ -1,0 +1,19 @@
+title: Meeting Notes 2026-12-18
+tags: Work Meetings
+project: apollo
+created: 20261218160000000
+modified: 20261218173000000
+
+! Apollo Sync - Dec 18
+
+Attendees: Alice, Bob, Priya. Reviewed [[Project Apollo Roadmap]] and staging load-test results.
+
+!! Decisions
+* Keep dual-write enabled for 7 days after M2 before retiring the legacy worker.
+* Cap retry backoff at 60 seconds to prevent queue saturation during downstream outages.
+
+!! Follow-ups
+* Alice to schedule the staging failover drill before Dec 29.
+* Bob to add Prometheus alert for DB connection pool saturation above 80%.
+* Priya to update [[Deploy Checklist]] with the new rollback verification command.
+* Confirm S3 lifecycle rule expires staging snapshots after 14 days.

@@ -1,0 +1,14 @@
+title: Deploy Checklist
+tags: Work Ops
+project: apollo
+status: active
+created: 20261203140000000
+modified: 20261222090000000
+
+! Production Deploy Checklist
+
+# Run database schema migrations in dry-run mode against staging.
+# Confirm S3 artifact checksums and rollback tag exist in registry.
+# Verify Go service health endpoint returns HTTP 200 with p99 under 40ms.
+# Announce deployment window in `#ops-releases` 30 minutes before cutover.
+# Monitor error rate and dead-letter queue depth for 1 hour post-deploy.

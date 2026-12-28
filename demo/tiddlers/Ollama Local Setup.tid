@@ -1,0 +1,18 @@
+title: Ollama Local Setup
+tags: Homelab AI
+project: lab-cc
+status: active
+host: gpu-box
+created: 20261207090000000
+modified: 20261222110000000
+
+! Local LLM & Embedding Host
+
+Runs Ollama on the 48 GB unified-memory workstation for local AI inference and optional embeddings.
+
+!! CORS & Environment
+
+* `OLLAMA_ORIGINS="https://wiki.lab.cc,http://127.0.0.1:8080"`
+* Default local chat model: `llama3.2` or `qwen3:8b`.
+* Optional embedding model: `nomic-embed-text` (requires `search_document:` and `search_query:` prefixes).
+* Exposed over HTTPS via [[Caddy Reverse Proxy]].
